@@ -1,0 +1,354 @@
+<ui:FluentWindow x:Class="ScreenSaverSettings.Views.ModernSaverOptionsWindow"
+                 xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                 xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+                 Title="Modern Screen Saver"
+                 Width="700" Height="900"
+                 MinWidth="580" MinHeight="480"
+                 WindowStartupLocation="CenterOwner"
+                 ShowInTaskbar="False"
+                 ExtendsContentIntoTitleBar="True"
+                 WindowBackdropType="Mica"
+                 WindowCornerPreference="Round"
+                 Icon="pack://application:,,,/Assets/app.ico">
+
+    <Window.Resources>
+        <!-- A big selectable tile, like the theme pickers in Settings > Personalization -->
+        <Style x:Key="StyleTile" TargetType="RadioButton">
+            <Setter Property="Margin" Value="0,0,8,0" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="Tile"
+                                CornerRadius="8"
+                                BorderThickness="2"
+                                Padding="12,14"
+                                Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                                BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}">
+                            <ContentPresenter HorizontalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Tile" Property="Background" Value="{DynamicResource CardBackgroundFillColorSecondaryBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Tile" Property="BorderBrush" Value="{DynamicResource ControlStrongStrokeColorDefaultBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Tile" Property="BorderBrush" Value="{DynamicResource AccentFillColorDefaultBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="TileTitle" TargetType="TextBlock">
+            <Setter Property="Margin" Value="0,8,0,0" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+        </Style>
+        <Style x:Key="TileSubtitle" TargetType="TextBlock">
+            <Setter Property="HorizontalAlignment" Value="Center" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+        </Style>
+    </Window.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <ui:TitleBar Grid.Row="0" Title="Modern Screen Saver" ShowMaximize="False" ShowMinimize="False" CanMaximize="False">
+            <ui:TitleBar.Icon>
+                <ui:ImageIcon Source="pack://application:,,,/Assets/app-64.png" />
+            </ui:TitleBar.Icon>
+        </ui:TitleBar>
+
+        <!-- Header: live preview + what this is -->
+        <Grid Grid.Row="1" Margin="32,6,32,8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <Border x:Name="PreviewFrame"
+                    Width="288" Height="162"
+                    CornerRadius="8"
+                    Background="Black"
+                    BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                    BorderThickness="1">
+                <Border.Effect>
+                    <DropShadowEffect BlurRadius="16" ShadowDepth="2" Direction="270" Opacity="0.22" />
+                </Border.Effect>
+                <ContentControl x:Name="PreviewContent" Focusable="False" IsTabStop="False" />
+            </Border>
+
+            <StackPanel Grid.Column="1" Margin="22,0,0,0" VerticalAlignment="Center">
+                <TextBlock FontSize="24" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                           TextWrapping="Wrap" Text="Modern Screen Saver" />
+                <TextBlock Style="{StaticResource CardDescriptionText}" FontSize="13" Margin="0,4,0,0"
+                           Text="Pick a style, and see your changes right away in the preview." />
+                <ui:Button Margin="0,14,0,0"
+                           Content="Preview full screen"
+                           Icon="{ui:SymbolIcon Play24}"
+                           ToolTip="Show it on the whole screen. Move the mouse or press any key to stop."
+                           Click="FullPreview_Click" />
+            </StackPanel>
+        </Grid>
+
+        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
+            <StackPanel Margin="32,0,32,24">
+
+                <!-- Style -->
+                <TextBlock Style="{StaticResource SectionHeaderText}" Text="Style" />
+                <UniformGrid Columns="4" Margin="0,0,-8,4">
+                    <RadioButton x:Name="AuroraStyle" GroupName="Style" Style="{StaticResource StyleTile}"
+                                 AutomationProperties.Name="Aurora style" Checked="Option_Changed">
+                        <StackPanel>
+                            <ui:SymbolIcon Symbol="Sparkle24" FontSize="26" HorizontalAlignment="Center"
+                                           Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" />
+                            <TextBlock Style="{StaticResource TileTitle}" Text="Aurora" />
+                            <TextBlock Style="{StaticResource TileSubtitle}" Text="Flowing colors" />
+                        </StackPanel>
+                    </RadioButton>
+                    <RadioButton x:Name="ClockStyle" GroupName="Style" Style="{StaticResource StyleTile}"
+                                 AutomationProperties.Name="Clock style" Checked="Option_Changed">
+                        <StackPanel>
+                            <ui:SymbolIcon Symbol="Clock24" FontSize="26" HorizontalAlignment="Center"
+                                           Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" />
+                            <TextBlock Style="{StaticResource TileTitle}" Text="Clock" />
+                            <TextBlock Style="{StaticResource TileSubtitle}" Text="Big and clear" />
+                        </StackPanel>
+                    </RadioButton>
+                    <RadioButton x:Name="PhotosStyle" GroupName="Style" Style="{StaticResource StyleTile}"
+                                 AutomationProperties.Name="Photos style" Checked="Option_Changed">
+                        <StackPanel>
+                            <ui:SymbolIcon Symbol="ImageMultiple24" FontSize="26" HorizontalAlignment="Center"
+                                           Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" />
+                            <TextBlock Style="{StaticResource TileTitle}" Text="Photos" />
+                            <TextBlock Style="{StaticResource TileSubtitle}" Text="Your pictures" />
+                        </StackPanel>
+                    </RadioButton>
+                    <RadioButton x:Name="MessagesStyle" GroupName="Style" Style="{StaticResource StyleTile}"
+                                 AutomationProperties.Name="Messages style" Checked="Option_Changed">
+                        <StackPanel>
+                            <ui:SymbolIcon Symbol="Chat24" FontSize="26" HorizontalAlignment="Center"
+                                           Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" />
+                            <TextBlock Style="{StaticResource TileTitle}" Text="Messages" />
+                            <TextBlock Style="{StaticResource TileSubtitle}" Text="Words and facts" />
+                        </StackPanel>
+                    </RadioButton>
+                </UniformGrid>
+
+                <!-- Look -->
+                <TextBlock Style="{StaticResource SectionHeaderText}" Text="Look" />
+
+                <ui:CardControl x:Name="ColorsCard" Margin="0,0,0,4" Icon="{ui:SymbolIcon Color24}">
+                    <ui:CardControl.Header>
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource CardTitleText}" Text="Colors" />
+                            <TextBlock x:Name="ColorsDescription" Style="{StaticResource CardDescriptionText}" Text="The glow that drifts across the screen" />
+                        </StackPanel>
+                    </ui:CardControl.Header>
+                    <StackPanel Orientation="Horizontal">
+                        <RadioButton x:Name="BloomColors" GroupName="Colors" Style="{StaticResource ColorSwatch}" Margin="0,0,6,0"
+                                     ToolTip="Bloom" AutomationProperties.Name="Bloom colors" Checked="Option_Changed" />
+                        <RadioButton x:Name="SunsetColors" GroupName="Colors" Style="{StaticResource ColorSwatch}" Margin="0,0,6,0"
+                                     ToolTip="Sunset" AutomationProperties.Name="Sunset colors" Checked="Option_Changed" />
+                        <RadioButton x:Name="ForestColors" GroupName="Colors" Style="{StaticResource ColorSwatch}" Margin="0,0,6,0"
+                                     ToolTip="Forest" AutomationProperties.Name="Forest colors" Checked="Option_Changed" />
+                        <RadioButton x:Name="OceanColors" GroupName="Colors" Style="{StaticResource ColorSwatch}" Margin="0"
+                                     ToolTip="Ocean" AutomationProperties.Name="Ocean colors" Checked="Option_Changed" />
+                    </StackPanel>
+                </ui:CardControl>
+
+                <ui:CardControl x:Name="WallpaperCard" Margin="0,0,0,4" Icon="{ui:SymbolIcon Image24}">
+                    <ui:CardControl.Header>
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource CardTitleText}" Text="Wallpaper background" />
+                            <TextBlock Style="{StaticResource CardDescriptionText}" Text="A soft, blurred copy of your desktop wallpaper behind the clock" />
+                        </StackPanel>
+                    </ui:CardControl.Header>
+                    <ui:ToggleSwitch x:Name="WallpaperToggle" OnContent="On" OffContent="Off"
+                                     AutomationProperties.Name="Wallpaper background"
+                                     Checked="Option_Changed" Unchecked="Option_Changed" />
+                </ui:CardControl>
+
+                <ui:CardControl x:Name="ShowClockCard" Margin="0,0,0,4" Icon="{ui:SymbolIcon Clock24}">
+                    <ui:CardControl.Header>
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource CardTitleText}" Text="Show the time" />
+                            <TextBlock Style="{StaticResource CardDescriptionText}" Text="A small clock and date in the corner" />
+                        </StackPanel>
+                    </ui:CardControl.Header>
+                    <ui:ToggleSwitch x:Name="ShowClockToggle" OnContent="On" OffContent="Off"
+                                     AutomationProperties.Name="Show the time"
+                                     Checked="Option_Changed" Unchecked="Option_Changed" />
+                </ui:CardControl>
+
+                <!-- Photos -->
+                <StackPanel x:Name="PhotosSection">
+                    <TextBlock Style="{StaticResource SectionHeaderText}" Text="Photos" />
+
+                    <ui:CardControl Margin="0,0,0,4" Icon="{ui:SymbolIcon Folder24}">
+                        <ui:CardControl.Header>
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource CardTitleText}" Text="Use pictures from" />
+                                <TextBlock x:Name="FolderNameText" Margin="0,2,0,0" FontSize="14" FontWeight="SemiBold"
+                                           TextTrimming="CharacterEllipsis"
+                                           Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                                <TextBlock x:Name="FolderPathText" Style="{StaticResource CardDescriptionText}"
+                                           TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                                <StackPanel Margin="0,6,0,0" Orientation="Horizontal">
+                                    <ui:SymbolIcon x:Name="CountIcon" Symbol="Image24" FontSize="14"
+                                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                    <TextBlock x:Name="CountText" Margin="6,0,0,0" FontSize="12" VerticalAlignment="Center"
+                                               Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                </StackPanel>
+                            </StackPanel>
+                        </ui:CardControl.Header>
+                        <StackPanel Orientation="Horizontal">
+                            <ui:Button x:Name="DefaultFolderButton" Content="Use Pictures" Margin="0,0,8,0"
+                                       ToolTip="Go back to your Pictures folder" Click="DefaultFolder_Click" />
+                            <ui:Button Content="Browse" Icon="{ui:SymbolIcon FolderOpen24}" Click="Browse_Click" />
+                        </StackPanel>
+                    </ui:CardControl>
+
+                    <ui:CardControl Margin="0,0,0,4" Icon="{ui:SymbolIcon Timer24}">
+                        <ui:CardControl.Header>
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource CardTitleText}" Text="Time per picture" />
+                                <TextBlock Style="{StaticResource CardDescriptionText}" Text="How long each picture stays on screen" />
+                            </StackPanel>
+                        </ui:CardControl.Header>
+                        <ComboBox x:Name="SlideSecondsCombo" Width="170" AutomationProperties.Name="Time per picture"
+                                  SelectionChanged="Option_Changed">
+                            <ComboBoxItem Content="5 seconds" Tag="5" />
+                            <ComboBoxItem Content="10 seconds" Tag="10" />
+                            <ComboBoxItem Content="15 seconds" Tag="15" />
+                            <ComboBoxItem Content="30 seconds" Tag="30" />
+                            <ComboBoxItem Content="1 minute" Tag="60" />
+                            <ComboBoxItem Content="2 minutes" Tag="120" />
+                        </ComboBox>
+                    </ui:CardControl>
+
+                    <ui:CardControl Margin="0,0,0,4" Icon="{ui:SymbolIcon ArrowShuffle24}">
+                        <ui:CardControl.Header>
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource CardTitleText}" Text="Shuffle pictures" />
+                                <TextBlock Style="{StaticResource CardDescriptionText}" Text="Show pictures in a random order" />
+                            </StackPanel>
+                        </ui:CardControl.Header>
+                        <ui:ToggleSwitch x:Name="ShuffleToggle" OnContent="On" OffContent="Off"
+                                         AutomationProperties.Name="Shuffle pictures"
+                                         Checked="Option_Changed" Unchecked="Option_Changed" />
+                    </ui:CardControl>
+
+                    <ui:CardControl Margin="0,0,0,4" Icon="{ui:SymbolIcon ClosedCaption24}">
+                        <ui:CardControl.Header>
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource CardTitleText}" Text="Show picture names" />
+                                <TextBlock Style="{StaticResource CardDescriptionText}" Text="Uses the file name as a caption. Camera names like IMG_1234 are skipped." />
+                            </StackPanel>
+                        </ui:CardControl.Header>
+                        <ui:ToggleSwitch x:Name="CaptionsToggle" OnContent="On" OffContent="Off"
+                                         AutomationProperties.Name="Show picture names"
+                                         Checked="Option_Changed" Unchecked="Option_Changed" />
+                    </ui:CardControl>
+                </StackPanel>
+
+                <!-- Messages -->
+                <StackPanel x:Name="MessagesSection">
+                    <TextBlock Style="{StaticResource SectionHeaderText}" Text="Messages" />
+
+                    <Border Margin="0,0,0,4"
+                            Padding="16,14"
+                            CornerRadius="4"
+                            Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                            BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                            BorderThickness="1">
+                        <StackPanel>
+                            <StackPanel Orientation="Horizontal">
+                                <ui:SymbolIcon Symbol="TextQuote24" FontSize="20" Margin="0,0,14,0"
+                                               Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                                <StackPanel>
+                                    <TextBlock Style="{StaticResource CardTitleText}" Text="Your messages" />
+                                    <TextBlock Style="{StaticResource CardDescriptionText}" Text="Write one message per line. They're shown in order." />
+                                </StackPanel>
+                            </StackPanel>
+                            <ui:TextBox x:Name="MessagesBox"
+                                        Margin="0,12,0,0"
+                                        MinHeight="96" MaxHeight="200"
+                                        AcceptsReturn="True"
+                                        TextWrapping="Wrap"
+                                        VerticalScrollBarVisibility="Auto"
+                                        PlaceholderText="For example: Back in 5 minutes"
+                                        AutomationProperties.Name="Your messages, one per line"
+                                        TextChanged="MessagesBox_TextChanged" />
+                        </StackPanel>
+                    </Border>
+
+                    <ui:CardControl Margin="0,0,0,4" Icon="{ui:SymbolIcon Lightbulb24}">
+                        <ui:CardControl.Header>
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource CardTitleText}" Text="Mix in &quot;Did you know?&quot; facts" />
+                                <TextBlock Style="{StaticResource CardDescriptionText}" Text="Fun facts about space, nature, science and history" />
+                            </StackPanel>
+                        </ui:CardControl.Header>
+                        <ui:ToggleSwitch x:Name="FactsToggle" OnContent="On" OffContent="Off"
+                                         AutomationProperties.Name="Mix in Did you know facts"
+                                         Checked="Option_Changed" Unchecked="Option_Changed" />
+                    </ui:CardControl>
+
+                    <ui:CardControl Margin="0,0,0,4" Icon="{ui:SymbolIcon Timer24}">
+                        <ui:CardControl.Header>
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource CardTitleText}" Text="Time per message" />
+                                <TextBlock Style="{StaticResource CardDescriptionText}" Text="How long each message stays on screen" />
+                            </StackPanel>
+                        </ui:CardControl.Header>
+                        <ComboBox x:Name="MessageSecondsCombo" Width="170" AutomationProperties.Name="Time per message"
+                                  SelectionChanged="Option_Changed">
+                            <ComboBoxItem Content="6 seconds" Tag="6" />
+                            <ComboBoxItem Content="12 seconds" Tag="12" />
+                            <ComboBoxItem Content="20 seconds" Tag="20" />
+                            <ComboBoxItem Content="30 seconds" Tag="30" />
+                            <ComboBoxItem Content="1 minute" Tag="60" />
+                        </ComboBox>
+                    </ui:CardControl>
+                </StackPanel>
+            </StackPanel>
+        </ScrollViewer>
+
+        <!-- Footer -->
+        <Border Grid.Row="3"
+                Background="{DynamicResource LayerFillColorAltBrush}"
+                BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}"
+                BorderThickness="0,1,0,0"
+                Padding="32,20">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <ui:Button Content="Reset to defaults" Icon="{ui:SymbolIcon ArrowReset24}" Appearance="Transparent"
+                           Click="Reset_Click" />
+                <TextBlock x:Name="ErrorText" Grid.Column="1" Margin="12,0" VerticalAlignment="Center" FontSize="12" TextWrapping="Wrap"
+                           Foreground="{DynamicResource SystemFillColorCriticalBrush}" />
+                <StackPanel Grid.Column="2" Orientation="Horizontal">
+                    <ui:Button Content="Save" Appearance="Primary" Width="108" IsDefault="True" Click="Save_Click" />
+                    <ui:Button Content="Cancel" Width="108" Margin="8,0,0,0" IsCancel="True" Click="Cancel_Click" />
+                </StackPanel>
+            </Grid>
+        </Border>
+    </Grid>
+</ui:FluentWindow>

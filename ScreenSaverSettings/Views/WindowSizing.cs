@@ -4,7 +4,7 @@ namespace ScreenSaverSettings.Views;
 
 internal static class WindowSizing
 {
-    /// <summary>Shrinks a window so it fits on small screens (common on classroom laptops).</summary>
+    /// <summary>Shrinks a window so it fits on small screens, such as small laptops.</summary>
     public static void FitToWorkArea(Window window)
     {
         var area = SystemParameters.WorkArea;

@@ -1,10 +1,10 @@
-<ui:FluentWindow x:Class="ScreenSaverSettings.Views.SetupWindow"
+﻿<ui:FluentWindow x:Class="ScreenSaverSettings.Views.SetupWindow"
                  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                  xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
                  xmlns:controls="clr-namespace:ScreenSaverSettings.Controls"
                  Title="Screen Saver Settings Setup"
-                 Width="600" Height="560"
+                 Width="600" Height="630"
                  MinWidth="520" MinHeight="420"
                  WindowStartupLocation="CenterScreen"
                  ExtendsContentIntoTitleBar="True"
@@ -61,6 +61,15 @@
                             <StackPanel>
                                 <TextBlock Style="{StaticResource CardTitleText}" Text="Adds it to Start" />
                                 <TextBlock Style="{StaticResource CardDescriptionText}" Text="Search &#x201C;screen saver&#x201D; in Start to open it." />
+                            </StackPanel>
+                        </ui:CardControl.Header>
+                    </ui:CardControl>
+
+                    <ui:CardControl Margin="0,0,0,4" Icon="{ui:SymbolIcon Sparkle24}">
+                        <ui:CardControl.Header>
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource CardTitleText}" Text="Adds the Modern Screen Saver" />
+                                <TextBlock Style="{StaticResource CardDescriptionText}" Text="Flowing colors, a big clock, your photos or your own messages." />
                             </StackPanel>
                         </ui:CardControl.Header>
                     </ui:CardControl>

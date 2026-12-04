@@ -16,6 +16,9 @@ public enum ScreenSaverOptionsKind
     /// <summary>Our own modern page for Photos.</summary>
     Photos,
 
+    /// <summary>Our own Modern Screen Saver.</summary>
+    Modern,
+
     /// <summary>A third-party screen saver: open its own settings window.</summary>
     External,
 }
@@ -75,7 +78,9 @@ public static class ScreenSaverCatalog
             folders.Add(currentFolder);
         }
 
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        // Our own Modern Screen Saver is listed first (and only once).
+        var modern = ModernSaverFile.Locate();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { ModernSaverFile.FileName };
         var found = new List<ScreenSaverInfo>();
 
         foreach (var folder in folders.Distinct(StringComparer.OrdinalIgnoreCase))
@@ -99,13 +104,29 @@ public static class ScreenSaverCatalog
             }
         }
 
-        // A screen saver installed somewhere unusual still shows up if it's the current one.
-        if (current is not null && File.Exists(current) && seen.Add(Path.GetFileName(current)))
+        // Screen savers added with "Add a screen saver file", and one installed somewhere unusual
+        // that's the current one, show up too.
+        var others = AppSettings.ExtraScreenSavers.Append(current).OfType<string>();
+        foreach (var file in others)
         {
-            found.Add(Create(current));
+            if (File.Exists(file) && seen.Add(Path.GetFileName(file)))
+            {
+                found.Add(Create(file));
+            }
+        }
+
+        // The current screen saver can be the Modern one even if it lives somewhere else.
+        if (modern is null && current is not null && ModernSaverFile.IsModernSaver(current) && File.Exists(current))
+        {
+            modern = current;
         }
 
         var list = new List<ScreenSaverInfo> { ScreenSaverInfo.None };
+        if (modern is not null)
+        {
+            list.Add(Create(modern));
+        }
+
         list.AddRange(found.OrderBy(s => s.DisplayName, StringComparer.CurrentCultureIgnoreCase));
         return list;
     }
@@ -147,6 +168,11 @@ public static class ScreenSaverCatalog
 
     public static ScreenSaverInfo Create(string path)
     {
+        if (ModernSaverFile.IsModernSaver(path))
+        {
+            return new ScreenSaverInfo(path, ModernSaverFile.DisplayName, ModernSaverFile.Description, ScreenSaverOptionsKind.Modern);
+        }
+
         var fileName = Path.GetFileName(path);
         var description = KnownDescriptions.TryGetValue(fileName, out var known)
             ? known

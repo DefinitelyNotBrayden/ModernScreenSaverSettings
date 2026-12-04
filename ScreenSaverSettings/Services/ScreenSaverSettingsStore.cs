@@ -50,7 +50,7 @@ public static class ScreenSaverSettingsStore
             }
             else
             {
-                key.SetValue(SaverValue, state.SaverPath, RegistryValueKind.String);
+                key.SetValue(SaverValue, ToPathWindowsCanRun(state.SaverPath), RegistryValueKind.String);
             }
         }
 
@@ -58,6 +58,23 @@ public static class ScreenSaverSettingsStore
         NativeMethods.SystemParametersInfo(NativeMethods.SPI_SETSCREENSAVEACTIVE, active, IntPtr.Zero, flags);
         NativeMethods.SystemParametersInfo(NativeMethods.SPI_SETSCREENSAVETIMEOUT, (uint)(state.WaitMinutes * 60), IntPtr.Zero, flags);
         NativeMethods.SystemParametersInfo(NativeMethods.SPI_SETSCREENSAVESECURE, state.RequireSignIn ? 1u : 0u, IntPtr.Zero, flags);
+    }
+
+    /// <summary>
+    /// Screen saver paths with spaces (like "...\Screen Saver Settings\...") have a history of not starting,
+    /// so store the short 8.3 form of such a path when the drive has one.
+    /// </summary>
+    private static string ToPathWindowsCanRun(string path)
+    {
+        if (!path.Contains(' ') || !File.Exists(path))
+        {
+            return path;
+        }
+
+        var sb = new StringBuilder(1024);
+        var length = NativeMethods.GetShortPathName(path, sb, (uint)sb.Capacity);
+        var shortPath = length > 0 && length < sb.Capacity ? sb.ToString() : null;
+        return shortPath is not null && !shortPath.Contains(' ') ? shortPath : path;
     }
 
     /// <summary>Path of the current desktop wallpaper, for the preview monitor.</summary>

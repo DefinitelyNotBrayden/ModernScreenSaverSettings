@@ -95,6 +95,9 @@
 
                                 <!-- Live screen saver preview (native window) -->
                                 <controls:ScreenSaverPreviewHost x:Name="PreviewHost" Visibility="Collapsed" />
+
+                                <!-- The Modern Screen Saver draws its preview right here -->
+                                <ContentControl x:Name="ModernPreview" Visibility="Collapsed" Focusable="False" IsTabStop="False" />
                             </Grid>
                         </Border>
 
@@ -172,10 +175,19 @@
                             <TextBlock Style="{StaticResource CardDescriptionText}" Text="Choose what plays on your screen when your PC is idle" />
                         </StackPanel>
                     </ui:CardControl.Header>
-                    <ComboBox x:Name="SaverCombo"
-                              MinWidth="200"
-                              AutomationProperties.Name="Screen saver"
-                              SelectionChanged="SaverCombo_SelectionChanged" />
+                    <StackPanel Orientation="Horizontal">
+                        <ComboBox x:Name="SaverCombo"
+                                  MinWidth="200"
+                                  AutomationProperties.Name="Screen saver"
+                                  SelectionChanged="SaverCombo_SelectionChanged" />
+                        <ui:Button x:Name="AddSaverButton"
+                                   Margin="8,0,0,0"
+                                   Padding="9"
+                                   Icon="{ui:SymbolIcon Add24}"
+                                   ToolTip="Add a screen saver file (.scr) from anywhere on your PC"
+                                   AutomationProperties.Name="Add a screen saver file"
+                                   Click="AddSaver_Click" />
+                    </StackPanel>
                 </ui:CardControl>
 
                 <ui:CardControl x:Name="WaitCard" Margin="0,0,0,4" Icon="{ui:SymbolIcon Timer24}">
@@ -213,6 +225,32 @@
                                      AutomationProperties.Name="Require sign-in on resume"
                                      Checked="SecureToggle_Changed"
                                      Unchecked="SecureToggle_Changed" />
+                </ui:CardControl>
+
+                <ui:CardControl x:Name="PauseCard" Margin="0,0,0,4" Icon="{ui:SymbolIcon PauseCircle24}">
+                    <ui:CardControl.Header>
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource CardTitleText}" Text="Pause screen saver" />
+                            <TextBlock x:Name="PauseDescriptionText" Style="{StaticResource CardDescriptionText}"
+                                       Text="Keeps the screen on with no screen saver, for presentations and videos" />
+                        </StackPanel>
+                    </ui:CardControl.Header>
+                    <Grid>
+                        <StackPanel x:Name="PauseControls" Orientation="Horizontal">
+                            <ComboBox x:Name="PauseDurationCombo" Width="150" SelectedIndex="1"
+                                      AutomationProperties.Name="How long to pause">
+                                <ComboBoxItem Content="30 minutes" Tag="30" />
+                                <ComboBoxItem Content="1 hour" Tag="60" />
+                                <ComboBoxItem Content="2 hours" Tag="120" />
+                                <ComboBoxItem Content="4 hours" Tag="240" />
+                                <ComboBoxItem Content="Until I resume" Tag="0" />
+                            </ComboBox>
+                            <ui:Button x:Name="PauseButton" Margin="8,0,0,0" Content="Pause"
+                                       Icon="{ui:SymbolIcon Pause24}" Click="PauseButton_Click" />
+                        </StackPanel>
+                        <ui:Button x:Name="ResumeButton" Content="Resume now" Appearance="Primary"
+                                   Icon="{ui:SymbolIcon Play24}" Visibility="Collapsed" Click="ResumeButton_Click" />
+                    </Grid>
                 </ui:CardControl>
 
                 <TextBlock Style="{StaticResource SectionHeaderText}" Text="Related settings" />

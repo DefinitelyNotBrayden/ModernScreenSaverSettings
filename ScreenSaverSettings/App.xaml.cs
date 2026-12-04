@@ -3,6 +3,8 @@ using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using Microsoft.Win32;
+using ScreenSaverSettings.Native;
+using ScreenSaverSettings.Screensaver;
 using ScreenSaverSettings.Services;
 using ScreenSaverSettings.Views;
 using Wpf.Ui.Appearance;
@@ -17,17 +19,70 @@ namespace ScreenSaverSettings;
 ///   --uninstall                 the uninstaller (add --quiet for no window)
 ///   --options "file.scr"        that screen saver's options (right-click › Configure)
 ///   --select "file.scr"         the main window with that screen saver picked (right-click › Install)
+///   --pause minutes             the hidden helper behind "Pause screen saver" (0 = until resumed)
+///   /s, /p hwnd, /c             the Modern Screen Saver itself (how Windows starts ModernScreenSaver.scr)
 /// </summary>
 public partial class App : Application
 {
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        var args = e.Args;
+
+        var isScreenSaverCall = SaverLauncher.TryParse(args, IsRunningAsScreenSaver(), out var saverMode, out var saverWindow);
+        if (isScreenSaverCall && saverMode != SaverMode.Configure)
+        {
+            // Running as the screen saver: no settings windows, just the show.
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            if (saverMode == SaverMode.FullScreen)
+            {
+                SaverLauncher.ShowFullScreen(ModernSaverOptions.Load(), () => Shutdown());
+            }
+            else
+            {
+                SaverLauncher.RunPreview(this, saverWindow);
+            }
+
+            return;
+        }
+
+        if (GetValue(args, "--pause") is { } pauseMinutes)
+        {
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            var minutes = int.TryParse(pauseMinutes, out var m) ? Math.Max(0, m) : 0;
+            var helper = new Thread(() =>
+            {
+                PauseService.RunPause(minutes);
+                Dispatcher.BeginInvoke(() => Shutdown());
+            })
+            {
+                IsBackground = false,
+                Name = "Pause",
+            };
+            helper.Start();
+            return;
+        }
 
         // Match the user's Windows light/dark choice and accent colour from the very first frame.
         ApplicationThemeManager.Apply(GetSystemAppTheme(), WindowBackdropType.Mica, updateAccent: true);
 
-        var args = e.Args;
+        if (isScreenSaverCall)
+        {
+            // Configure: the Modern Screen Saver's options, in front of whatever window asked for them.
+            var options = new ModernSaverOptionsWindow
+            {
+                ShowInTaskbar = true,
+                WindowStartupLocation = WindowStartupLocation.CenterScreen,
+            };
+            if (saverWindow != IntPtr.Zero && NativeMethods.IsWindow(saverWindow))
+            {
+                new System.Windows.Interop.WindowInteropHelper(options).Owner = saverWindow;
+            }
+
+            Show(options);
+            return;
+        }
+
         var quiet = HasFlag(args, "--quiet");
 
         if (HasFlag(args, "--uninstall"))
@@ -117,6 +172,7 @@ public partial class App : Application
         {
             ScreenSaverOptionsKind.Text3D => new Text3DOptionsWindow(),
             ScreenSaverOptionsKind.Photos => new PhotosOptionsWindow(),
+            ScreenSaverOptionsKind.Modern => new ModernSaverOptionsWindow(),
             ScreenSaverOptionsKind.NoOptions => new MessageWindow(
                 saver.DisplayName, $"{saver.DisplayName} doesn't have any options you can change."),
             _ => null,
@@ -142,6 +198,10 @@ public partial class App : Application
         window.WindowStartupLocation = WindowStartupLocation.CenterScreen;
         return window;
     }
+
+    /// <summary>Windows starts screen savers through their .scr file (ModernScreenSaver.scr is this same program).</summary>
+    private static bool IsRunningAsScreenSaver() =>
+        string.Equals(Path.GetExtension(Environment.ProcessPath), ".scr", StringComparison.OrdinalIgnoreCase);
 
     private static bool HasFlag(string[] args, string flag) =>
         args.Any(a => a.Equals(flag, StringComparison.OrdinalIgnoreCase)

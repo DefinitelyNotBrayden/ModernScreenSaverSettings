@@ -6,6 +6,9 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using Microsoft.Win32;
+using ScreenSaverSettings.Screensaver;
 using ScreenSaverSettings.Services;
 using ScreenSaverSettings.Views;
 using Wpf.Ui.Appearance;
@@ -20,6 +23,8 @@ public partial class MainWindow : FluentWindow
     private readonly string? _preselectPath;
     private bool _loading = true;
     private bool _externalRunning;
+    private string? _pauseStatus;
+    private readonly DispatcherTimer _pauseWatch = new() { Interval = TimeSpan.FromSeconds(10) };
 
     /// <param name="preselectPath">A screen saver to pick straight away (right-click › Install on a .scr file).</param>
     public MainWindow(string? preselectPath = null)
@@ -31,7 +36,15 @@ public partial class MainWindow : FluentWindow
         WindowSizing.FitToWorkArea(this);
 
         Loaded += OnLoaded;
-        Closed += (_, _) => PreviewHost.Stop();
+        Closed += (_, _) =>
+        {
+            PreviewHost.Stop();
+            ModernPreview.Content = null;
+            _pauseWatch.Stop();
+        };
+
+        // A pause can end on its own (time's up), so check now and then.
+        _pauseWatch.Tick += (_, _) => RefreshPause();
     }
 
     private ScreenSaverInfo SelectedSaver => SaverCombo.SelectedItem as ScreenSaverInfo ?? ScreenSaverInfo.None;
@@ -53,6 +66,9 @@ public partial class MainWindow : FluentWindow
         SystemThemeWatcher.Watch(this, WindowBackdropType.Mica, updateAccents: true);
 
         LoadWallpaper();
+        PauseService.RepairIfStale();
+        RefreshPause();
+        _pauseWatch.Start();
 
         var savers = ScreenSaverCatalog.Discover(_saved.SaverPath).ToList();
 
@@ -103,6 +119,11 @@ public partial class MainWindow : FluentWindow
             StatusIcon.Symbol = SymbolRegular.Info24;
             StatusText.Text = "Screen saver is off";
         }
+        else if (_pauseStatus is not null)
+        {
+            StatusIcon.Symbol = SymbolRegular.PauseCircle24;
+            StatusText.Text = _pauseStatus;
+        }
         else
         {
             StatusIcon.Symbol = SymbolRegular.Timer24;
@@ -112,21 +133,39 @@ public partial class MainWindow : FluentWindow
 
         if (restartPreview && !_externalRunning)
         {
-            if (saver.IsNone)
-            {
-                PreviewHost.Stop();
-                PreviewHost.Visibility = Visibility.Collapsed;
-            }
-            else
-            {
-                PreviewHost.Visibility = Visibility.Visible;
-                PreviewHost.Play(saver.Path!);
-            }
+            ShowPreview(saver);
         }
 
         var changed = HasChanges;
         ApplyButton.IsEnabled = changed;
         FooterStatusText.Text = changed ? "You have changes that haven't been applied" : string.Empty;
+    }
+
+    private void ShowPreview(ScreenSaverInfo saver)
+    {
+        if (saver.OptionsKind == ScreenSaverOptionsKind.Modern)
+        {
+            // Our own screen saver draws its preview right inside this window.
+            PreviewHost.Stop();
+            PreviewHost.Visibility = Visibility.Collapsed;
+            ModernPreview.Content = new SaverScene(ModernSaverOptions.Load(), new Size(540, 300), isPreview: true);
+            ModernPreview.Visibility = Visibility.Visible;
+            return;
+        }
+
+        ModernPreview.Content = null;
+        ModernPreview.Visibility = Visibility.Collapsed;
+
+        if (saver.IsNone)
+        {
+            PreviewHost.Stop();
+            PreviewHost.Visibility = Visibility.Collapsed;
+        }
+        else
+        {
+            PreviewHost.Visibility = Visibility.Visible;
+            PreviewHost.Play(saver.Path!);
+        }
     }
 
     private static string DescribeMinutes(int minutes)
@@ -150,7 +189,11 @@ public partial class MainWindow : FluentWindow
 
     private async void PreviewButton_Click(object sender, RoutedEventArgs e)
     {
-        if (SelectedSaver.Path is { } path)
+        if (SelectedSaver.OptionsKind == ScreenSaverOptionsKind.Modern)
+        {
+            SaverLauncher.ShowFullScreen(ModernSaverOptions.Load());
+        }
+        else if (SelectedSaver.Path is { } path)
         {
             await RunScreenSaverAsync(path, "/s");
         }
@@ -174,6 +217,10 @@ public partial class MainWindow : FluentWindow
                 ShowOptionsWindow(new PhotosOptionsWindow());
                 break;
 
+            case ScreenSaverOptionsKind.Modern:
+                ShowOptionsWindow(new ModernSaverOptionsWindow());
+                break;
+
             case ScreenSaverOptionsKind.External:
                 // Third-party screen savers bring their own settings window.
                 var owner = new WindowInteropHelper(this).Handle;
@@ -191,13 +238,21 @@ public partial class MainWindow : FluentWindow
         {
             Text3DOptionsWindow t => t.Saved,
             PhotosOptionsWindow p => p.Saved,
+            ModernSaverOptionsWindow m => m.Saved,
             _ => false,
         };
 
         // The screen saver reads its options when it starts, so restart the preview to show the changes.
         if (saved && !SelectedSaver.IsNone)
         {
-            PreviewHost.Restart();
+            if (SelectedSaver.OptionsKind == ScreenSaverOptionsKind.Modern)
+            {
+                ShowPreview(SelectedSaver);
+            }
+            else
+            {
+                PreviewHost.Restart();
+            }
         }
     }
 
@@ -225,6 +280,99 @@ public partial class MainWindow : FluentWindow
             _externalRunning = false;
             RefreshUi(restartPreview: true);
         }
+    }
+
+    /// <summary>Adds a screen saver from anywhere (the classic dialog only lists ones in the Windows folder).</summary>
+    private void AddSaver_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFileDialog
+        {
+            Title = "Add a screen saver",
+            Filter = "Screen savers (*.scr)|*.scr",
+            CheckFileExists = true,
+        };
+
+        if (dialog.ShowDialog(this) != true)
+        {
+            return;
+        }
+
+        var path = dialog.FileName;
+        var saver = _savers.FirstOrDefault(s => s.Path is not null && ScreenSaverCatalog.SamePath(s.Path, path));
+        if (saver is null)
+        {
+            try
+            {
+                AppSettings.AddExtraScreenSaver(path);
+            }
+            catch (Exception ex) when (ex is UnauthorizedAccessException or SecurityException or IOException)
+            {
+                // It still works for now; it just won't be remembered next time.
+                FooterStatusText.Text = $"Couldn't remember this screen saver for next time: {ex.Message}";
+            }
+
+            saver = ScreenSaverCatalog.Create(path);
+            _savers = _savers.Append(saver).ToList();
+            SaverCombo.ItemsSource = _savers;
+        }
+
+        SaverCombo.SelectedItem = saver;
+    }
+
+    private async void PauseButton_Click(object sender, RoutedEventArgs e)
+    {
+        var minutes = PauseDurationCombo.SelectedItem is ComboBoxItem { Tag: string tag } && int.TryParse(tag, out var m) ? m : 60;
+        PauseButton.IsEnabled = false;
+        try
+        {
+            await PauseService.PauseAsync(minutes == 0 ? null : TimeSpan.FromMinutes(minutes));
+        }
+        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException)
+        {
+            FooterStatusText.Text = $"Couldn't pause the screen saver: {ex.Message}";
+        }
+        finally
+        {
+            PauseButton.IsEnabled = true;
+            RefreshPause();
+        }
+    }
+
+    private async void ResumeButton_Click(object sender, RoutedEventArgs e)
+    {
+        ResumeButton.IsEnabled = false;
+        try
+        {
+            await PauseService.ResumeAsync();
+        }
+        finally
+        {
+            ResumeButton.IsEnabled = true;
+            RefreshPause();
+        }
+    }
+
+    private void RefreshPause()
+    {
+        var paused = PauseService.IsPaused;
+        PauseControls.Visibility = paused ? Visibility.Collapsed : Visibility.Visible;
+        ResumeButton.Visibility = paused ? Visibility.Visible : Visibility.Collapsed;
+
+        if (!paused)
+        {
+            _pauseStatus = null;
+            PauseDescriptionText.Text = "Keeps the screen on with no screen saver, for presentations and videos";
+        }
+        else
+        {
+            var until = PauseService.PausedUntil;
+            _pauseStatus = until is { } end
+                ? $"Paused until {end.ToString("t")}{(end.Date != DateTime.Today ? " " + end.ToString("dddd") : string.Empty)}"
+                : "Paused until you resume";
+            PauseDescriptionText.Text = _pauseStatus + ". Your screen stays on in the meantime.";
+        }
+
+        RefreshUi(restartPreview: false);
     }
 
     private void PowerSettings_Click(object sender, RoutedEventArgs e) => OpenSettingsPage("ms-settings:powersleep");
@@ -259,6 +407,7 @@ public partial class MainWindow : FluentWindow
         {
             var state = CurrentState;
             ScreenSaverSettingsStore.Save(state);
+            PauseService.ReapplyIfPaused();
             _saved = state;
             RefreshUi(restartPreview: false);
             return true;

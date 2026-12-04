@@ -8,7 +8,8 @@ namespace ScreenSaverSettings.Services;
 /// <summary>
 /// Installs the app for the current user only (no admin rights):
 /// copies it to %LocalAppData%\Programs, adds a Start menu entry, makes "Configure" and "Install"
-/// on screen saver files open this app, and registers it under Settings › Apps so it can be removed.
+/// on screen saver files open this app, adds the Modern Screen Saver, and registers it under Settings › Apps
+/// so it can be removed.
 /// Everything is undone by <see cref="Uninstall"/>.
 /// </summary>
 public static class Installer
@@ -52,6 +53,15 @@ public static class Installer
             }
         }
 
+        try
+        {
+            ModernSaverFile.Create(InstalledExe);
+        }
+        catch (IOException) when (File.Exists(Path.Combine(InstallDir, ModernSaverFile.FileName)))
+        {
+            // The screen saver is running right now; the existing file keeps working.
+        }
+
         ShellLink.Create(ShortcutPath, InstalledExe, "Change your screen saver", InstallDir);
         RegisterScreenSaverVerbs(InstalledExe);
         RegisterUninstallEntry(InstalledExe);
@@ -60,6 +70,16 @@ public static class Installer
 
     public static void Uninstall()
     {
+        PauseService.RequestResume();
+
+        // Don't leave Windows pointing at a screen saver that's about to be deleted.
+        var settings = ScreenSaverSettingsStore.Load();
+        if (ModernSaverFile.IsModernSaver(settings.SaverPath))
+        {
+            ScreenSaverSettingsStore.Save(settings with { SaverPath = null });
+        }
+
+        AppSettings.DeleteAll();
         UnregisterScreenSaverVerbs();
         Registry.CurrentUser.DeleteSubKeyTree(UninstallKeyPath, throwOnMissingSubKey: false);
 
