@@ -1,6 +1,7 @@
 ﻿using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
+using System.Net.Http;
 using System.Security;
 using System.Windows;
 using System.Windows.Controls;
@@ -22,6 +23,7 @@ public partial class MainWindow : FluentWindow
     private readonly string? _preselectPath;
     private bool _loading = true;
     private bool _externalRunning;
+    private AvailableUpdate? _update;
 
     /// <param name="preselectPath">A screen saver to pick straight away (right-click › Install on a .scr file).</param>
     public MainWindow(string? preselectPath = null)
@@ -59,6 +61,8 @@ public partial class MainWindow : FluentWindow
         SystemThemeWatcher.Watch(this, WindowBackdropType.Mica, updateAccents: true);
 
         LoadWallpaper();
+        ShowUpdateSettings();
+        _ = CheckForUpdateAsync();
 
         var savers = ScreenSaverCatalog.Discover(_saved.SaverPath).ToList();
 
@@ -315,6 +319,94 @@ public partial class MainWindow : FluentWindow
         catch (Win32Exception ex)
         {
             FooterStatusText.Text = $"Couldn't open Settings: {ex.Message}";
+        }
+    }
+
+    // ----- Updates -----
+
+    private void ShowUpdateSettings()
+    {
+        UpdatesSection.Visibility = Updater.Installed == InstallKind.NotInstalled ? Visibility.Collapsed : Visibility.Visible;
+        AutoUpdateToggle.IsChecked = AppSettings.AutoUpdate;
+    }
+
+    private void AutoUpdateToggle_Changed(object sender, RoutedEventArgs e)
+    {
+        if (!IsLoaded)
+        {
+            return;
+        }
+
+        try
+        {
+            AppSettings.AutoUpdate = AutoUpdateToggle.IsChecked == true;
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or SecurityException or IOException)
+        {
+            FooterStatusText.Text = $"Couldn't save that: {ex.Message}";
+        }
+    }
+
+    /// <summary>Looks for a newer version in the background; says nothing if it can't (offline, for example).</summary>
+    private async Task CheckForUpdateAsync()
+    {
+        try
+        {
+            _update = await Task.Run(() => Updater.CheckAsync());
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException or InvalidOperationException)
+        {
+            return;
+        }
+
+        if (_update is null)
+        {
+            return;
+        }
+
+        var installed = _update.Kind != InstallKind.NotInstalled;
+        UpdateTitle.Text = $"Version {_update.VersionText} is available";
+        UpdateDescription.Text = installed
+            ? "Install it now. Screen Saver Settings reopens when it's done."
+            : "This copy isn't installed, so it can't update itself. Get the new version from GitHub.";
+        UpdateButton.Content = installed ? "Update now" : "Download";
+        UpdateCard.Visibility = Visibility.Visible;
+    }
+
+    private async void UpdateButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_update is null)
+        {
+            return;
+        }
+
+        if (_update.Kind == InstallKind.NotInstalled)
+        {
+            Process.Start(new ProcessStartInfo(Updater.ReleasesPage) { UseShellExecute = true })?.Dispose();
+            return;
+        }
+
+        // Keep changes that haven't been applied yet.
+        if (HasChanges && !TryApply())
+        {
+            return;
+        }
+
+        UpdateButton.IsEnabled = false;
+        try
+        {
+            var progress = new Progress<double>(done => UpdateDescription.Text = $"Downloading… {done:P0}");
+            var installer = await Updater.DownloadAsync(_update, progress);
+            UpdateDescription.Text = "Installing… Screen Saver Settings will reopen in a moment.";
+            Updater.StartInstall(installer, _update.Kind, reopen: true);
+            await Task.Delay(600);
+            Application.Current.Shutdown();
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException
+                                       or InvalidDataException or UnauthorizedAccessException or Win32Exception)
+        {
+            UpdateDescription.Text = $"Couldn't update: {ex.Message}";
+            UpdateButton.IsEnabled = true;
         }
     }
 

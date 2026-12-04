@@ -17,6 +17,8 @@ namespace ScreenSaverSettings;
 ///   (no arguments)              the Screen Saver Settings window
 ///   "...Setup.exe" / --install  the installer (add --quiet for no window)
 ///   --uninstall                 the uninstaller (add --quiet for no window)
+///   --msi-setup, --msi-remove   run by the .msi installer for the per-user parts (no window)
+///   --update                    install a newer version from GitHub, if there is one (the daily scheduled task)
 ///   --options "file.scr"        that screen saver's options (right-click › Configure)
 ///   --select "file.scr"         the main window with that screen saver picked (right-click › Install)
 ///   --designer                  the designer for the Modern Screen Saver's Custom style
@@ -76,10 +78,38 @@ public partial class App : Application
             return;
         }
 
+        if (HasFlag(args, "--update"))
+        {
+            RunQuietly(() => Task.Run(Updater.RunScheduledAsync).GetAwaiter().GetResult());
+            return;
+        }
+
+        if (HasFlag(args, "--msi-setup"))
+        {
+            RunQuietly(Installer.SetUpFromMsi);
+            return;
+        }
+
+        if (HasFlag(args, "--msi-remove"))
+        {
+            RunQuietly(Installer.RemoveFromMsi);
+            return;
+        }
+
         var quiet = HasFlag(args, "--quiet");
 
         if (HasFlag(args, "--uninstall"))
         {
+            if (Installer.FindMsiProductCode() is { } productCode)
+            {
+                // Installed from the .msi: let Windows Installer remove it, so its records stay right.
+                // Don't wait for it: this program has to close so its file can be removed.
+                RunQuietly(() => Process.Start(new ProcessStartInfo(
+                    Path.Combine(Environment.SystemDirectory, "msiexec.exe"),
+                    $"/x {productCode}" + (quiet ? " /qn" : string.Empty)) { UseShellExecute = false })?.Dispose());
+                return;
+            }
+
             if (quiet)
             {
                 RunQuietly(Installer.Uninstall);

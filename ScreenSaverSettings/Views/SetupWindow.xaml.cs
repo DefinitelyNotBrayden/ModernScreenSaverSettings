@@ -32,10 +32,21 @@ public partial class SetupWindow : FluentWindow
         {
             Title = WindowTitleBar.Title = "Uninstall Screen Saver Settings";
             HeadingText.Text = "Remove Screen Saver Settings?";
-            SubText.Text = "This removes the app, its Start menu entry and the right-click menu changes. "
-                + "Your screen saver and its settings stay exactly as they are.";
+            SubText.Text = "This removes the app, the Modern Screen Saver and its settings, the Start menu entry "
+                + "and the right-click menu changes. Other screen savers aren't touched.";
             InfoPanel.Visibility = Visibility.Collapsed;
             PrimaryButton.Content = "Uninstall";
+            Height = 340;
+        }
+        else if (Installer.FindMsiProductCode() is not null)
+        {
+            // Installed from the .msi: updating goes through a newer .msi, not this Setup.
+            HeadingText.Text = "Already installed";
+            SubText.Text = "Screen Saver Settings was installed on this PC with the .msi installer. "
+                + "To update it, run the newer .msi file instead.";
+            InfoPanel.Visibility = Visibility.Collapsed;
+            PrimaryButton.Content = "Open it";
+            _done = true;
             Height = 340;
         }
         else if (Installer.IsInstalled)

@@ -5,6 +5,10 @@ namespace ScreenSaverSettings.Native;
 
 internal static class NativeMethods
 {
+    /// <summary>Finds installed products of an .msi family (0 = found, 259 = no more).</summary>
+    [DllImport("msi.dll", CharSet = CharSet.Unicode)]
+    public static extern uint MsiEnumRelatedProducts(string upgradeCode, uint reserved, uint index, StringBuilder productCode);
+
     // SystemParametersInfo actions
     public const uint SPI_GETSCREENSAVETIMEOUT = 0x000E;
     public const uint SPI_SETSCREENSAVETIMEOUT = 0x000F;

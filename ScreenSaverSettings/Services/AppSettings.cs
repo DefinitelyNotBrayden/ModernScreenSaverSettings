@@ -32,6 +32,22 @@ public static class AppSettings
         key.SetValue("ExtraScreenSavers", list.Where(File.Exists).ToArray(), RegistryValueKind.MultiString);
     }
 
+    /// <summary>Install new versions from GitHub by itself (on unless turned off).</summary>
+    public static bool AutoUpdate
+    {
+        get
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(KeyPath);
+            return key?.GetValue("AutoUpdate") is not int value || value != 0;
+        }
+
+        set
+        {
+            using var key = Registry.CurrentUser.CreateSubKey(KeyPath, writable: true);
+            key.SetValue("AutoUpdate", value ? 1 : 0, RegistryValueKind.DWord);
+        }
+    }
+
     /// <summary>Removes everything this app stored (used by uninstall).</summary>
     public static void DeleteAll() =>
         Registry.CurrentUser.DeleteSubKeyTree(KeyPath, throwOnMissingSubKey: false);

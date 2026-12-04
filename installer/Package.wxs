@@ -1,0 +1,111 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The .msi installer for Screen Saver Settings. Built by build-setup.ps1 (it needs dist\publish\ScreenSaverSettings.exe).
+
+  Like Setup.exe, it installs just for the current user, with no admin rights, into
+  %LocalAppData%\Programs\Screen Saver Settings, and adds a Start menu entry. Windows Installer handles the files,
+  the Start menu entry, Settings › Apps and updates. The app itself does the per-user parts it already knows
+  how to do: its msi-setup switch adds ModernScreenSaver.scr and the right-click menu changes, and its
+  msi-remove switch undoes them (and removes the app's settings) when it's uninstalled, but not when it's updated.
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
+
+  <Package Name="Screen Saver Settings"
+           Manufacturer="Brayden"
+           Version="$(var.AppVersion)"
+           UpgradeCode="36796236-FFD0-4657-9323-4520106BA916"
+           Scope="perUser"
+           Language="1033">
+    <!-- UpgradeCode must match Installer.MsiUpgradeCode in the app. -->
+
+    <SummaryInformation Description="Screen Saver Settings $(var.AppVersion)" Manufacturer="Brayden" />
+
+    <MajorUpgrade AllowSameVersionUpgrades="yes"
+                  DowngradeErrorMessage="A newer version of [ProductName] is already installed." />
+
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+
+    <!-- How it shows in Settings › Apps -->
+    <Icon Id="AppIcon" SourceFile="$(sys.SOURCEFILEDIR)..\ScreenSaverSettings\Assets\app.ico" />
+    <Property Id="ARPPRODUCTICON" Value="AppIcon" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/DefinitelyNotBrayden/ModernScreenSaverSettings" />
+    <Property Id="ARPHELPLINK" Value="https://github.com/DefinitelyNotBrayden/ModernScreenSaverSettings/issues" />
+    <Property Id="ARPURLUPDATEINFO" Value="https://github.com/DefinitelyNotBrayden/ModernScreenSaverSettings/releases" />
+    <Property Id="ARPNOMODIFY" Value="1" />
+
+    <!-- Files -->
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="LocalProgramsFolder" Name="Programs">
+        <Directory Id="INSTALLFOLDER" Name="Screen Saver Settings" />
+      </Directory>
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder" />
+
+    <Feature Id="Main" Title="Screen Saver Settings">
+      <!-- Per-user parts are tracked by HKCU values, as Windows Installer requires for files in a user's profile. -->
+      <Component Id="App" Directory="INSTALLFOLDER" Guid="6CD14C1A-7EEA-4A17-B80D-98922EC4DD4C">
+        <File Id="AppExe" Source="$(sys.SOURCEFILEDIR)..\dist\publish\ScreenSaverSettings.exe" />
+        <RegistryValue Root="HKCU" Key="Software\ScreenSaverSettings\Msi" Name="App" Type="integer" Value="1" KeyPath="yes" />
+        <!-- The app makes ModernScreenSaver.scr (a hard link to itself), so remove it along with the app. -->
+        <RemoveFile Id="RemoveSaverFile" Name="ModernScreenSaver.scr" On="uninstall" />
+        <RemoveFolder Id="RemoveInstallFolder" On="uninstall" />
+        <RemoveFolder Id="RemoveLocalProgramsFolder" Directory="LocalProgramsFolder" On="uninstall" />
+        <Shortcut Id="AppShortcut"
+                  Directory="ProgramMenuFolder"
+                  Name="Screen Saver Settings"
+                  Description="Change your screen saver"
+                  Target="[#AppExe]"
+                  WorkingDirectory="INSTALLFOLDER" />
+      </Component>
+    </Feature>
+
+    <!-- The app's own per-user set-up and clean-up -->
+    <CustomAction Id="SetUpForUser" FileRef="AppExe" ExeCommand="--msi-setup"
+                  Execute="deferred" Impersonate="yes" Return="ignore" />
+    <CustomAction Id="RemoveForUser" FileRef="AppExe" ExeCommand="--msi-remove"
+                  Execute="deferred" Impersonate="yes" Return="ignore" />
+    <InstallExecuteSequence>
+      <Custom Action="SetUpForUser" After="InstallFiles" Condition="NOT (REMOVE~=&quot;ALL&quot;)" />
+      <Custom Action="RemoveForUser" Before="RemoveFiles" Condition="(REMOVE~=&quot;ALL&quot;) AND NOT UPGRADINGPRODUCTCODE" />
+    </InstallExecuteSequence>
+
+    <!-- The installer's windows: Welcome › Ready › Installing › Done (with "Open Screen Saver Settings") -->
+    <WixVariable Id="WixUIDialogBmp" Value="$(sys.SOURCEFILEDIR)dialog.bmp" />
+    <WixVariable Id="WixUIBannerBmp" Value="$(sys.SOURCEFILEDIR)banner.bmp" />
+
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="Open Screen Saver Settings" />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOX" Value="1" />
+    <Property Id="WixShellExecTarget" Value="[#AppExe]" />
+    <CustomAction Id="LaunchApp" BinaryRef="Wix4UtilCA_$(sys.BUILDARCHSHORT)" DllEntry="WixShellExec" Impersonate="yes" />
+
+    <UI Id="SimpleUI">
+      <TextStyle Id="WixUI_Font_Normal" FaceName="Segoe UI" Size="8" />
+      <TextStyle Id="WixUI_Font_Bigger" FaceName="Segoe UI" Size="12" />
+      <TextStyle Id="WixUI_Font_Title" FaceName="Segoe UI" Size="9" Bold="yes" />
+      <Property Id="DefaultUIFont" Value="WixUI_Font_Normal" />
+
+      <DialogRef Id="ErrorDlg" />
+      <DialogRef Id="FatalError" />
+      <DialogRef Id="FilesInUse" />
+      <DialogRef Id="MsiRMFilesInUse" />
+      <DialogRef Id="PrepareDlg" />
+      <DialogRef Id="ProgressDlg" />
+      <DialogRef Id="ResumeDlg" />
+      <DialogRef Id="UserExit" />
+      <DialogRef Id="WelcomeDlg" />
+
+      <Publish Dialog="WelcomeDlg" Control="Next" Event="NewDialog" Value="VerifyReadyDlg" />
+      <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="WelcomeDlg" Order="1" Condition="NOT Installed" />
+      <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="MaintenanceTypeDlg" Order="2" Condition="Installed" />
+      <Publish Dialog="MaintenanceWelcomeDlg" Control="Next" Event="NewDialog" Value="MaintenanceTypeDlg" />
+      <Publish Dialog="MaintenanceTypeDlg" Control="RepairButton" Event="NewDialog" Value="VerifyReadyDlg" />
+      <Publish Dialog="MaintenanceTypeDlg" Control="RemoveButton" Event="NewDialog" Value="VerifyReadyDlg" />
+      <Publish Dialog="MaintenanceTypeDlg" Control="Back" Event="NewDialog" Value="MaintenanceWelcomeDlg" />
+      <Publish Dialog="ExitDialog" Control="Finish" Event="DoAction" Value="LaunchApp"
+               Condition="WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 AND NOT Installed" />
+      <Publish Dialog="ExitDialog" Control="Finish" Event="EndDialog" Value="Return" Order="999" />
+    </UI>
+    <UIRef Id="WixUI_Common" />
+  </Package>
+</Wix>

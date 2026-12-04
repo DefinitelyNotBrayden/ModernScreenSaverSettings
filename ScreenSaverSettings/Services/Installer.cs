@@ -1,5 +1,9 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
+using System.Security;
+using System.Security.Principal;
+using System.Text;
 using Microsoft.Win32;
 using ScreenSaverSettings.Native;
 
@@ -11,6 +15,8 @@ namespace ScreenSaverSettings.Services;
 /// on screen saver files open this app, adds the Modern Screen Saver, and registers it under Settings › Apps
 /// so it can be removed.
 /// Everything is undone by <see cref="Uninstall"/>.
+/// The .msi installer puts the files in the same place itself, and runs this app to do the per-user
+/// parts (<see cref="SetUpFromMsi"/> and <see cref="RemoveFromMsi"/>).
 /// </summary>
 public static class Installer
 {
@@ -21,6 +27,9 @@ public static class Installer
     private const string UninstallKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\ScreenSaverSettings";
     private const string ScrFileKeyPath = @"Software\Classes\scrfile";
     private const string OwnedMarker = "ScreenSaverSettingsOwned";
+
+    /// <summary>Identifies the .msi installer across versions. Must match UpgradeCode in installer\Package.wxs.</summary>
+    public const string MsiUpgradeCode = "{36796236-FFD0-4657-9323-4520106BA916}";
 
     public static string InstallDir => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", AppName);
@@ -36,8 +45,28 @@ public static class Installer
         Environment.ProcessPath is { } path
         && string.Equals(Path.GetFullPath(path), Path.GetFullPath(InstalledExe), StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>The product code of an installed .msi version of this app, or null.</summary>
+    public static string? FindMsiProductCode()
+    {
+        try
+        {
+            var product = new StringBuilder(39);
+            return NativeMethods.MsiEnumRelatedProducts(MsiUpgradeCode, 0, 0, product) == 0 ? product.ToString() : null;
+        }
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException)
+        {
+            return null;
+        }
+    }
+
     public static void Install()
     {
+        if (FindMsiProductCode() is not null)
+        {
+            throw new InvalidOperationException(
+                "Screen Saver Settings was installed with the .msi installer. To update it, run the newer .msi file.");
+        }
+
         var source = Environment.ProcessPath ?? throw new InvalidOperationException("Can't tell where this app is running from.");
 
         Directory.CreateDirectory(InstallDir);
@@ -53,26 +82,84 @@ public static class Installer
             }
         }
 
-        try
-        {
-            ModernSaverFile.Create(InstalledExe);
-        }
-        catch (IOException) when (File.Exists(Path.Combine(InstallDir, ModernSaverFile.FileName)))
-        {
-            // The screen saver is running right now; the existing file keeps working.
-        }
-
+        AddScreenSaverParts(InstalledExe);
         ShellLink.Create(ShortcutPath, InstalledExe, "Change your screen saver", InstallDir);
-        RegisterScreenSaverVerbs(InstalledExe);
         RegisterUninstallEntry(InstalledExe);
+        RegisterUpdateTask(InstalledExe);
         NativeMethods.SHChangeNotify(NativeMethods.SHCNE_ASSOCCHANGED, NativeMethods.SHCNF_IDLIST, IntPtr.Zero, IntPtr.Zero);
     }
 
     public static void Uninstall()
     {
+        RemoveUserParts();
+        Registry.CurrentUser.DeleteSubKeyTree(UninstallKeyPath, throwOnMissingSubKey: false);
+
+        if (File.Exists(ShortcutPath))
+        {
+            File.Delete(ShortcutPath);
+        }
+
+        NativeMethods.SHChangeNotify(NativeMethods.SHCNE_ASSOCCHANGED, NativeMethods.SHCNF_IDLIST, IntPtr.Zero, IntPtr.Zero);
+        ScheduleInstallFolderRemoval();
+    }
+
+    /// <summary>
+    /// Run by the .msi after it copies the files: adds the Modern Screen Saver and the right-click menu changes.
+    /// If Setup.exe installed the app before, the .msi takes it over, so it's listed only once in Settings › Apps.
+    /// </summary>
+    public static void SetUpFromMsi()
+    {
+        var exe = Environment.ProcessPath ?? throw new InvalidOperationException("Can't tell where this app is running from.");
+        AddScreenSaverParts(exe);
+        RegisterUpdateTask(exe);
+        Registry.CurrentUser.DeleteSubKeyTree(UninstallKeyPath, throwOnMissingSubKey: false);
+        NativeMethods.SHChangeNotify(NativeMethods.SHCNE_ASSOCCHANGED, NativeMethods.SHCNF_IDLIST, IntPtr.Zero, IntPtr.Zero);
+    }
+
+    /// <summary>Run by the .msi just before it removes the files (not when it's only updating).</summary>
+    public static void RemoveFromMsi()
+    {
+        RemoveUserParts();
+        NativeMethods.SHChangeNotify(NativeMethods.SHCNE_ASSOCCHANGED, NativeMethods.SHCNF_IDLIST, IntPtr.Zero, IntPtr.Zero);
+    }
+
+    private static void AddScreenSaverParts(string exe)
+    {
+        try
+        {
+            ModernSaverFile.Create(exe);
+        }
+        catch (IOException) when (File.Exists(Path.Combine(Path.GetDirectoryName(exe) ?? string.Empty, ModernSaverFile.FileName)))
+        {
+            // The screen saver is running right now; the existing file keeps working.
+        }
+
+        RegisterScreenSaverVerbs(exe);
+    }
+
+    /// <summary>
+    /// What uninstalling removes besides the files: the settings, the design pictures, the right-click menu changes
+    /// and the automatic update check.
+    /// </summary>
+    private static void RemoveUserParts()
+    {
+        RemoveUpdateTask();
+        try
+        {
+            Updater.DeleteDownloads();
+            if (Directory.Exists(Updater.DownloadFolder) && !Directory.EnumerateFileSystemEntries(Updater.DownloadFolder).Any())
+            {
+                Directory.Delete(Updater.DownloadFolder);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Not important; it's only leftover downloads.
+        }
+
         // Don't leave Windows pointing at a screen saver that's about to be deleted.
         var settings = ScreenSaverSettingsStore.Load();
-        if (ModernSaverFile.IsModernSaver(settings.SaverPath))
+        if (ModernSaverFile.IsModernSaver(settings.SaverPath) && IsBeingRemoved(settings.SaverPath!))
         {
             ScreenSaverSettingsStore.Save(settings with { SaverPath = null });
         }
@@ -88,15 +175,6 @@ public static class Installer
         }
 
         UnregisterScreenSaverVerbs();
-        Registry.CurrentUser.DeleteSubKeyTree(UninstallKeyPath, throwOnMissingSubKey: false);
-
-        if (File.Exists(ShortcutPath))
-        {
-            File.Delete(ShortcutPath);
-        }
-
-        NativeMethods.SHChangeNotify(NativeMethods.SHCNE_ASSOCCHANGED, NativeMethods.SHCNF_IDLIST, IntPtr.Zero, IntPtr.Zero);
-        ScheduleInstallFolderRemoval();
     }
 
     /// <summary>
@@ -203,6 +281,132 @@ public static class Installer
             UseShellExecute = false,
             WorkingDirectory = Path.GetTempPath(),
         });
+    }
+
+    /// <summary>One task per Windows user, so each person's own copy keeps itself up to date.</summary>
+    private static string UpdateTaskName => "Screen Saver Settings Update " + WindowsIdentity.GetCurrent().User?.Value;
+
+    /// <summary>
+    /// A scheduled task that runs "<paramref name="exe"/> --update" once a day and a while after signing in.
+    /// It's created for this user only (no admin rights) and does nothing if automatic updates are turned off.
+    /// </summary>
+    private static void RegisterUpdateTask(string exe)
+    {
+        try
+        {
+            // Some PCs don't let ordinary users add sign-in triggers; then just the daily check is used.
+            if (CreateTask(exe, withSignIn: true) != 0)
+            {
+                CreateTask(exe, withSignIn: false);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Win32Exception or InvalidOperationException)
+        {
+            // Updates can still be installed from the app's own "Update now" button.
+        }
+    }
+
+    private static int CreateTask(string exe, bool withSignIn)
+    {
+        var user = SecurityElement.Escape(WindowsIdentity.GetCurrent().User?.Value ?? Environment.UserName);
+        var signIn = withSignIn
+            ? $"<LogonTrigger><Enabled>true</Enabled><UserId>{user}</UserId><Delay>PT10M</Delay></LogonTrigger>"
+            : string.Empty;
+        var xml = $"""
+            <?xml version="1.0" encoding="UTF-16"?>
+            <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+              <RegistrationInfo>
+                <Author>{AppName}</Author>
+                <Description>Keeps Screen Saver Settings up to date. Turn this off in Screen Saver Settings › Updates.</Description>
+              </RegistrationInfo>
+              <Triggers>
+                <CalendarTrigger>
+                  <StartBoundary>{DateTime.Today.AddHours(12):yyyy-MM-ddTHH:mm:ss}</StartBoundary>
+                  <Enabled>true</Enabled>
+                  <RandomDelay>PT2H</RandomDelay>
+                  <ScheduleByDay><DaysInterval>1</DaysInterval></ScheduleByDay>
+                </CalendarTrigger>
+                {signIn}
+              </Triggers>
+              <Principals>
+                <Principal id="Author">
+                  <UserId>{user}</UserId>
+                  <LogonType>InteractiveToken</LogonType>
+                  <RunLevel>LeastPrivilege</RunLevel>
+                </Principal>
+              </Principals>
+              <Settings>
+                <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+                <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+                <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+                <StartWhenAvailable>true</StartWhenAvailable>
+                <RunOnlyIfNetworkAvailable>true</RunOnlyIfNetworkAvailable>
+                <ExecutionTimeLimit>PT30M</ExecutionTimeLimit>
+                <Priority>7</Priority>
+              </Settings>
+              <Actions Context="Author">
+                <Exec>
+                  <Command>{SecurityElement.Escape(exe)}</Command>
+                  <Arguments>--update</Arguments>
+                </Exec>
+              </Actions>
+            </Task>
+            """;
+
+        var file = Path.Combine(Path.GetTempPath(), $"ScreenSaverSettings-task-{Guid.NewGuid():N}.xml");
+        File.WriteAllText(file, xml, Encoding.Unicode);
+        try
+        {
+            return RunSchtasks($"/Create /TN \"{UpdateTaskName}\" /XML \"{file}\" /F");
+        }
+        finally
+        {
+            File.Delete(file);
+        }
+    }
+
+    private static void RemoveUpdateTask()
+    {
+        try
+        {
+            RunSchtasks($"/Delete /TN \"{UpdateTaskName}\" /F");
+        }
+        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException)
+        {
+            // Already gone.
+        }
+    }
+
+    private static int RunSchtasks(string arguments)
+    {
+        using var schtasks = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "schtasks.exe"), arguments)
+        {
+            CreateNoWindow = true,
+            UseShellExecute = false,
+        }) ?? throw new InvalidOperationException("schtasks didn't start.");
+        if (!schtasks.WaitForExit(30_000))
+        {
+            schtasks.Kill();
+            return -1;
+        }
+
+        return schtasks.ExitCode;
+    }
+
+    /// <summary>True for a file in the install folder, or one that's already gone (Windows may hold it as a short 8.3 path).</summary>
+    private static bool IsBeingRemoved(string path)
+    {
+        path = path.Trim().Trim('"');
+        if (!File.Exists(path))
+        {
+            return true;
+        }
+
+        var longPath = new StringBuilder(1024);
+        var length = NativeMethods.GetLongPathName(path, longPath, (uint)longPath.Capacity);
+        var full = Path.GetFullPath(length > 0 && length < longPath.Capacity ? longPath.ToString() : path);
+        return string.Equals(Path.GetDirectoryName(full), Path.GetFullPath(InstallDir).TrimEnd(Path.DirectorySeparatorChar),
+            StringComparison.OrdinalIgnoreCase);
     }
 
     private static bool Close(RegistryKey key)

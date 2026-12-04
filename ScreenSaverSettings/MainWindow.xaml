@@ -166,6 +166,17 @@
         <ScrollViewer Grid.Row="2" Margin="0,4,0,0" VerticalScrollBarVisibility="Auto">
             <StackPanel Margin="32,0,32,12">
 
+                <!-- A newer version on GitHub -->
+                <ui:CardControl x:Name="UpdateCard" Margin="0,16,0,0" Visibility="Collapsed" Icon="{ui:SymbolIcon ArrowDownload24}">
+                    <ui:CardControl.Header>
+                        <StackPanel>
+                            <TextBlock x:Name="UpdateTitle" Style="{StaticResource CardTitleText}" Text="An update is available" />
+                            <TextBlock x:Name="UpdateDescription" Style="{StaticResource CardDescriptionText}" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </ui:CardControl.Header>
+                    <ui:Button x:Name="UpdateButton" Content="Update now" Appearance="Primary" Click="UpdateButton_Click" />
+                </ui:CardControl>
+
                 <TextBlock Style="{StaticResource SectionHeaderText}" Text="Options" />
 
                 <ui:CardControl Margin="0,0,0,4" Icon="{ui:SymbolIcon DesktopPulse24}">
@@ -226,6 +237,24 @@
                                      Checked="SecureToggle_Changed"
                                      Unchecked="SecureToggle_Changed" />
                 </ui:CardControl>
+
+                <!-- Only for the installed app: a copy run from anywhere else can't update itself -->
+                <StackPanel x:Name="UpdatesSection" Visibility="Collapsed">
+                    <TextBlock Style="{StaticResource SectionHeaderText}" Text="Updates" />
+                    <ui:CardControl Margin="0,0,0,4" Icon="{ui:SymbolIcon ArrowSync24}">
+                        <ui:CardControl.Header>
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource CardTitleText}" Text="Install updates automatically" />
+                                <TextBlock Style="{StaticResource CardDescriptionText}"
+                                           Text="Checks GitHub every day and quietly installs new versions" />
+                            </StackPanel>
+                        </ui:CardControl.Header>
+                        <ui:ToggleSwitch x:Name="AutoUpdateToggle"
+                                         AutomationProperties.Name="Install updates automatically"
+                                         Checked="AutoUpdateToggle_Changed"
+                                         Unchecked="AutoUpdateToggle_Changed" />
+                    </ui:CardControl>
+                </StackPanel>
 
                 <TextBlock Style="{StaticResource SectionHeaderText}" Text="Related settings" />
 

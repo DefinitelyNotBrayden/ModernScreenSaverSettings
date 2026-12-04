@@ -1,0 +1,19 @@
+<Project Sdk="WixToolset.Sdk/5.0.2">
+  <!-- Builds the .msi. Run build-setup.ps1 rather than this directly: it publishes the app first. -->
+
+  <PropertyGroup>
+    <OutputName>ScreenSaverSettings</OutputName>
+    <InstallerPlatform>x64</InstallerPlatform>
+    <AppVersion Condition="'$(AppVersion)' == ''">1.0.0</AppVersion>
+    <DefineConstants>AppVersion=$(AppVersion)</DefineConstants>
+    <!-- Both are on purpose: ICE61, the same version can replace itself (AllowSameVersionUpgrades);
+         ICE91, files go in the user's own profile, because this package only installs per user. -->
+    <SuppressIces>ICE61;ICE91</SuppressIces>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="WixToolset.UI.wixext" Version="5.0.2" />
+    <PackageReference Include="WixToolset.Util.wixext" Version="5.0.2" />
+  </ItemGroup>
+
+</Project>
