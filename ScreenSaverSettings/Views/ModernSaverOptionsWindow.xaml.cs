@@ -15,6 +15,7 @@ namespace ScreenSaverSettings.Views;
 public partial class ModernSaverOptionsWindow : FluentWindow
 {
     private readonly DispatcherTimer _previewDelay;
+    private readonly List<MonitorInfo> _monitors = Monitors.GetAll();
     private ModernSaverOptions _options;
     private bool _loading = true;
     private CancellationTokenSource? _countCancel;
@@ -62,6 +63,7 @@ public partial class ModernSaverOptionsWindow : FluentWindow
         ClockStyle.IsChecked == true ? SaverStyle.Clock
         : PhotosStyle.IsChecked == true ? SaverStyle.Slideshow
         : MessagesStyle.IsChecked == true ? SaverStyle.Messages
+        : CustomStyle.IsChecked == true ? SaverStyle.Custom
         : SaverStyle.Aurora;
 
     private SaverColors SelectedColors =>
@@ -80,6 +82,7 @@ public partial class ModernSaverOptionsWindow : FluentWindow
             SaverStyle.Clock => ClockStyle,
             SaverStyle.Slideshow => PhotosStyle,
             SaverStyle.Messages => MessagesStyle,
+            SaverStyle.Custom => CustomStyle,
             _ => AuroraStyle,
         }).IsChecked = true;
 
@@ -99,6 +102,7 @@ public partial class ModernSaverOptionsWindow : FluentWindow
         MessagesBox.Text = string.Join(Environment.NewLine, _options.Messages);
         SelectSeconds(SlideSecondsCombo, _options.SlideSeconds);
         SelectSeconds(MessageSecondsCombo, _options.MessageSeconds);
+        ShowTimeScreens();
         ShowFolder();
 
         _loading = false;
@@ -117,6 +121,10 @@ public partial class ModernSaverOptionsWindow : FluentWindow
         _options.IncludeFunFacts = FactsToggle.IsChecked == true;
         _options.SlideSeconds = SelectedSeconds(SlideSecondsCombo, _options.SlideSeconds);
         _options.MessageSeconds = SelectedSeconds(MessageSecondsCombo, _options.MessageSeconds);
+        if (TimeScreensCombo.SelectedItem is ComboBoxItem { Tag: string screens })
+        {
+            _options.TimeScreens = screens;
+        }
         _options.Messages = MessagesBox.Text
             .Split('\n')
             .Select(line => line.Trim())
@@ -130,13 +138,26 @@ public partial class ModernSaverOptionsWindow : FluentWindow
         var style = SelectedStyle;
         PhotosSection.Visibility = style == SaverStyle.Slideshow ? Visibility.Visible : Visibility.Collapsed;
         MessagesSection.Visibility = style == SaverStyle.Messages ? Visibility.Visible : Visibility.Collapsed;
+        CustomSection.Visibility = style == SaverStyle.Custom ? Visibility.Visible : Visibility.Collapsed;
         WallpaperCard.Visibility = style == SaverStyle.Clock ? Visibility.Visible : Visibility.Collapsed;
-        ShowClockCard.Visibility = style == SaverStyle.Clock ? Visibility.Collapsed : Visibility.Visible;
+        ShowClockCard.Visibility = style is SaverStyle.Clock or SaverStyle.Custom ? Visibility.Collapsed : Visibility.Visible;
+
+        // Only with two or more screens, and only when there's a time to show.
+        var showsTime = style switch
+        {
+            SaverStyle.Clock => true,
+            SaverStyle.Custom => _options.Design.Items.Any(i => i.ShowsTime),
+            _ => ShowClockToggle.IsChecked == true,
+        };
+        TimeScreensCard.Visibility = _monitors.Count > 1 && showsTime ? Visibility.Visible : Visibility.Collapsed;
 
         // Photos fill the screen, and the clock may sit on your wallpaper, so the colors don't always show.
         var colorsShow = style is SaverStyle.Aurora or SaverStyle.Messages
                          || (style == SaverStyle.Clock && WallpaperToggle.IsChecked != true);
-        ColorsCard.Visibility = style == SaverStyle.Slideshow ? Visibility.Collapsed : Visibility.Visible;
+        ColorsCard.Visibility = style is SaverStyle.Slideshow or SaverStyle.Custom ? Visibility.Collapsed : Visibility.Visible;
+        LookHeader.Visibility = style == SaverStyle.Custom && TimeScreensCard.Visibility != Visibility.Visible
+            ? Visibility.Collapsed
+            : Visibility.Visible;
         ColorsCard.IsEnabled = colorsShow;
         ColorsDescription.Text = colorsShow
             ? "The glow that drifts across the screen"
@@ -184,10 +205,48 @@ public partial class ModernSaverOptionsWindow : FluentWindow
         PreviewContent.Clip = new RectangleGeometry(inner, 7, 7);
     }
 
+    private void OpenDesigner_Click(object sender, RoutedEventArgs e)
+    {
+        ReadOptions();
+        var designer = new DesignerWindow(_options) { Owner = this };
+        designer.ShowDialog();
+        if (designer.Saved)
+        {
+            _options.Design = designer.Design.Clone();
+            UpdateSections();
+            RefreshPreview();
+        }
+    }
+
     private void FullPreview_Click(object sender, RoutedEventArgs e)
     {
         ReadOptions();
         SaverLauncher.ShowFullScreen(_options.Clone());
+    }
+
+    // ----- Screens -----
+
+    /// <summary>"All screens", "Main screen only", then one entry per other screen ("Left screen only").</summary>
+    private void ShowTimeScreens()
+    {
+        TimeScreensCombo.Items.Clear();
+        TimeScreensCombo.Items.Add(new ComboBoxItem { Content = "All screens", Tag = ModernSaverOptions.AllScreens });
+        TimeScreensCombo.Items.Add(new ComboBoxItem { Content = "Main screen only", Tag = ModernSaverOptions.MainScreen });
+        foreach (var monitor in _monitors.Where(m => !m.IsPrimary))
+        {
+            TimeScreensCombo.Items.Add(new ComboBoxItem { Content = $"{monitor.Label} only", Tag = monitor.DeviceName });
+        }
+
+        var items = TimeScreensCombo.Items.OfType<ComboBoxItem>().ToList();
+        var current = items.FirstOrDefault(i => string.Equals((string)i.Tag, _options.TimeScreens, StringComparison.OrdinalIgnoreCase));
+        if (current is null)
+        {
+            // A screen that's unplugged right now: keep the choice rather than quietly changing it.
+            current = new ComboBoxItem { Content = "A screen that isn't connected", Tag = _options.TimeScreens };
+            TimeScreensCombo.Items.Add(current);
+        }
+
+        TimeScreensCombo.SelectedItem = current;
     }
 
     // ----- Photos folder -----
@@ -273,7 +332,8 @@ public partial class ModernSaverOptionsWindow : FluentWindow
 
     private void Reset_Click(object sender, RoutedEventArgs e)
     {
-        _options = new ModernSaverOptions();
+        // Settings go back to normal, but a design you made is your work: keep it.
+        _options = new ModernSaverOptions { Design = _options.Design };
         ShowOptions();
         RefreshPreview();
     }

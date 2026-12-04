@@ -6,7 +6,6 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media.Imaging;
-using System.Windows.Threading;
 using Microsoft.Win32;
 using ScreenSaverSettings.Screensaver;
 using ScreenSaverSettings.Services;
@@ -23,8 +22,6 @@ public partial class MainWindow : FluentWindow
     private readonly string? _preselectPath;
     private bool _loading = true;
     private bool _externalRunning;
-    private string? _pauseStatus;
-    private readonly DispatcherTimer _pauseWatch = new() { Interval = TimeSpan.FromSeconds(10) };
 
     /// <param name="preselectPath">A screen saver to pick straight away (right-click › Install on a .scr file).</param>
     public MainWindow(string? preselectPath = null)
@@ -40,11 +37,7 @@ public partial class MainWindow : FluentWindow
         {
             PreviewHost.Stop();
             ModernPreview.Content = null;
-            _pauseWatch.Stop();
         };
-
-        // A pause can end on its own (time's up), so check now and then.
-        _pauseWatch.Tick += (_, _) => RefreshPause();
     }
 
     private ScreenSaverInfo SelectedSaver => SaverCombo.SelectedItem as ScreenSaverInfo ?? ScreenSaverInfo.None;
@@ -66,9 +59,6 @@ public partial class MainWindow : FluentWindow
         SystemThemeWatcher.Watch(this, WindowBackdropType.Mica, updateAccents: true);
 
         LoadWallpaper();
-        PauseService.RepairIfStale();
-        RefreshPause();
-        _pauseWatch.Start();
 
         var savers = ScreenSaverCatalog.Discover(_saved.SaverPath).ToList();
 
@@ -118,11 +108,6 @@ public partial class MainWindow : FluentWindow
         {
             StatusIcon.Symbol = SymbolRegular.Info24;
             StatusText.Text = "Screen saver is off";
-        }
-        else if (_pauseStatus is not null)
-        {
-            StatusIcon.Symbol = SymbolRegular.PauseCircle24;
-            StatusText.Text = _pauseStatus;
         }
         else
         {
@@ -319,62 +304,6 @@ public partial class MainWindow : FluentWindow
         SaverCombo.SelectedItem = saver;
     }
 
-    private async void PauseButton_Click(object sender, RoutedEventArgs e)
-    {
-        var minutes = PauseDurationCombo.SelectedItem is ComboBoxItem { Tag: string tag } && int.TryParse(tag, out var m) ? m : 60;
-        PauseButton.IsEnabled = false;
-        try
-        {
-            await PauseService.PauseAsync(minutes == 0 ? null : TimeSpan.FromMinutes(minutes));
-        }
-        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException)
-        {
-            FooterStatusText.Text = $"Couldn't pause the screen saver: {ex.Message}";
-        }
-        finally
-        {
-            PauseButton.IsEnabled = true;
-            RefreshPause();
-        }
-    }
-
-    private async void ResumeButton_Click(object sender, RoutedEventArgs e)
-    {
-        ResumeButton.IsEnabled = false;
-        try
-        {
-            await PauseService.ResumeAsync();
-        }
-        finally
-        {
-            ResumeButton.IsEnabled = true;
-            RefreshPause();
-        }
-    }
-
-    private void RefreshPause()
-    {
-        var paused = PauseService.IsPaused;
-        PauseControls.Visibility = paused ? Visibility.Collapsed : Visibility.Visible;
-        ResumeButton.Visibility = paused ? Visibility.Visible : Visibility.Collapsed;
-
-        if (!paused)
-        {
-            _pauseStatus = null;
-            PauseDescriptionText.Text = "Keeps the screen on with no screen saver, for presentations and videos";
-        }
-        else
-        {
-            var until = PauseService.PausedUntil;
-            _pauseStatus = until is { } end
-                ? $"Paused until {end.ToString("t")}{(end.Date != DateTime.Today ? " " + end.ToString("dddd") : string.Empty)}"
-                : "Paused until you resume";
-            PauseDescriptionText.Text = _pauseStatus + ". Your screen stays on in the meantime.";
-        }
-
-        RefreshUi(restartPreview: false);
-    }
-
     private void PowerSettings_Click(object sender, RoutedEventArgs e) => OpenSettingsPage("ms-settings:powersleep");
 
     private void OpenSettingsPage(string uri)
@@ -407,7 +336,6 @@ public partial class MainWindow : FluentWindow
         {
             var state = CurrentState;
             ScreenSaverSettingsStore.Save(state);
-            PauseService.ReapplyIfPaused();
             _saved = state;
             RefreshUi(restartPreview: false);
             return true;

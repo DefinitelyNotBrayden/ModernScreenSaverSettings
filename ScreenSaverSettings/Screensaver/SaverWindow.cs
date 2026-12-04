@@ -19,7 +19,7 @@ internal sealed class SaverWindow : Window
     private readonly DateTime _shownAt = DateTime.UtcNow;
     private NativeMethods.POINT? _mouseStart;
 
-    public SaverWindow(NativeMethods.RECT bounds, ModernSaverOptions options)
+    public SaverWindow(NativeMethods.RECT bounds, ModernSaverOptions options, bool showTime)
     {
         _bounds = bounds;
         var width = bounds.Right - bounds.Left;
@@ -40,7 +40,7 @@ internal sealed class SaverWindow : Window
         Width = width;
         Height = height;
 
-        Content = new SaverScene(options, new Size(width, height), isPreview: false);
+        Content = new SaverScene(options, new Size(width, height), isPreview: false, showTime);
 
         SourceInitialized += (_, _) => Place();
         DpiChanged += (_, _) => Dispatcher.BeginInvoke(Place);

@@ -84,7 +84,20 @@ internal static class SaverLauncher
     public static void ShowFullScreen(ModernSaverOptions options, Action? finished = null)
     {
         var app = Application.Current;
-        var windows = GetMonitorBounds().Select(bounds => new SaverWindow(bounds, options)).ToList();
+        var monitors = Monitors.GetAll();
+        if (monitors.Count == 0)
+        {
+            var screen = new NativeMethods.RECT
+            {
+                Right = (int)SystemParameters.PrimaryScreenWidth,
+                Bottom = (int)SystemParameters.PrimaryScreenHeight,
+            };
+            monitors.Add(new MonitorInfo(screen, string.Empty, true, "Main screen"));
+        }
+
+        var windows = monitors
+            .Select(monitor => new SaverWindow(monitor.Bounds, options, ShowsTimeOn(monitor, monitors, options.TimeScreens)))
+            .ToList();
         var started = DateTime.UtcNow;
         var done = false;
 
@@ -177,27 +190,20 @@ internal static class SaverLauncher
         source.Disposed += (_, _) => app.Shutdown();
     }
 
-    /// <summary>The area of each monitor, in real pixels.</summary>
-    private static List<NativeMethods.RECT> GetMonitorBounds()
+    /// <summary>
+    /// Whether a screen shows the time. A chosen screen that isn't plugged in right now
+    /// falls back to the main screen, so the time never disappears everywhere.
+    /// </summary>
+    public static bool ShowsTimeOn(MonitorInfo monitor, IReadOnlyList<MonitorInfo> all, string choice)
     {
-        var monitors = new List<NativeMethods.RECT>();
-        NativeMethods.MonitorEnumProc callback = (IntPtr _, IntPtr _, ref NativeMethods.RECT bounds, IntPtr _) =>
+        if (string.Equals(choice, ModernSaverOptions.AllScreens, StringComparison.OrdinalIgnoreCase))
         {
-            monitors.Add(bounds);
             return true;
-        };
-        NativeMethods.EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, callback, IntPtr.Zero);
-        GC.KeepAlive(callback);
-
-        if (monitors.Count == 0)
-        {
-            monitors.Add(new NativeMethods.RECT
-            {
-                Right = (int)SystemParameters.PrimaryScreenWidth,
-                Bottom = (int)SystemParameters.PrimaryScreenHeight,
-            });
         }
 
-        return monitors;
+        var chosen = all.FirstOrDefault(m => string.Equals(m.DeviceName, choice, StringComparison.OrdinalIgnoreCase));
+        return chosen is not null
+            ? ReferenceEquals(chosen, monitor)
+            : monitor.IsPrimary;
     }
 }

@@ -8,6 +8,7 @@ public enum SaverStyle
     Clock = 1,
     Slideshow = 2,
     Messages = 3,
+    Custom = 4,
 }
 
 public enum SaverColors
@@ -21,6 +22,12 @@ public enum SaverColors
 /// <summary>Options for our own "Modern Screen Saver".</summary>
 public sealed class ModernSaverOptions
 {
+    /// <summary><see cref="TimeScreens"/>: every screen shows the time.</summary>
+    public const string AllScreens = "All";
+
+    /// <summary><see cref="TimeScreens"/>: only the main screen shows the time.</summary>
+    public const string MainScreen = "Main";
+
     private const string KeyPath = AppSettings.KeyPath + @"\ModernScreenSaver";
 
     public SaverStyle Style { get; set; } = SaverStyle.Aurora;
@@ -29,6 +36,12 @@ public sealed class ModernSaverOptions
 
     /// <summary>Small clock in the corner (Aurora, Slideshow, Messages). The Clock style always shows one.</summary>
     public bool ShowClock { get; set; } = true;
+
+    /// <summary>
+    /// With more than one screen, where the time appears: <see cref="AllScreens"/>, <see cref="MainScreen"/>,
+    /// or one screen's Windows name (like \.\DISPLAY2).
+    /// </summary>
+    public string TimeScreens { get; set; } = AllScreens;
 
     /// <summary>Clock style: a soft, blurred copy of your wallpaper behind the clock (otherwise the colors).</summary>
     public bool ClockUsesWallpaper { get; set; } = true;
@@ -50,6 +63,9 @@ public sealed class ModernSaverOptions
 
     public int MessageSeconds { get; set; } = 12;
 
+    /// <summary>The Custom style's screen, made in the designer.</summary>
+    public SaverDesign Design { get; set; } = SaverDesign.CreateStarter();
+
     public string EffectivePhotoFolder =>
         string.IsNullOrWhiteSpace(PhotoFolder)
             ? Environment.GetFolderPath(Environment.SpecialFolder.MyPictures)
@@ -59,6 +75,7 @@ public sealed class ModernSaverOptions
     {
         var copy = (ModernSaverOptions)MemberwiseClone();
         copy.Messages = new List<string>(Messages);
+        copy.Design = Design.Clone();
         return copy;
     }
 
@@ -71,10 +88,11 @@ public sealed class ModernSaverOptions
             return o;
         }
 
-        o.Style = (SaverStyle)Math.Clamp(ReadInt(key, "Style", (int)o.Style), 0, 3);
+        o.Style = (SaverStyle)Math.Clamp(ReadInt(key, "Style", (int)o.Style), 0, 4);
         o.Colors = (SaverColors)Math.Clamp(ReadInt(key, "Colors", (int)o.Colors), 0, 3);
         o.ShowClock = ReadInt(key, "ShowClock", 1) != 0;
         o.ClockUsesWallpaper = ReadInt(key, "ClockUsesWallpaper", 1) != 0;
+        o.TimeScreens = key.GetValue("TimeScreens") is string screens && screens.Length > 0 ? screens : AllScreens;
         o.PhotoFolder = key.GetValue("PhotoFolder") as string;
         o.SlideSeconds = Math.Clamp(ReadInt(key, "SlideSeconds", o.SlideSeconds), 3, 120);
         o.Shuffle = ReadInt(key, "Shuffle", 1) != 0;
@@ -83,6 +101,7 @@ public sealed class ModernSaverOptions
             .Select(m => m.Trim()).Where(m => m.Length > 0).ToList();
         o.IncludeFunFacts = ReadInt(key, "IncludeFunFacts", 1) != 0;
         o.MessageSeconds = Math.Clamp(ReadInt(key, "MessageSeconds", o.MessageSeconds), 3, 120);
+        o.Design = SaverDesign.FromJson(key.GetValue("Design") as string) ?? SaverDesign.CreateStarter();
         return o;
     }
 
@@ -93,6 +112,7 @@ public sealed class ModernSaverOptions
         key.SetValue("Colors", (int)Colors, RegistryValueKind.DWord);
         key.SetValue("ShowClock", ShowClock ? 1 : 0, RegistryValueKind.DWord);
         key.SetValue("ClockUsesWallpaper", ClockUsesWallpaper ? 1 : 0, RegistryValueKind.DWord);
+        key.SetValue("TimeScreens", string.IsNullOrWhiteSpace(TimeScreens) ? AllScreens : TimeScreens, RegistryValueKind.String);
         if (string.IsNullOrWhiteSpace(PhotoFolder))
         {
             key.DeleteValue("PhotoFolder", throwOnMissingValue: false);
@@ -108,6 +128,14 @@ public sealed class ModernSaverOptions
         key.SetValue("Messages", Messages.Where(m => !string.IsNullOrWhiteSpace(m)).ToArray(), RegistryValueKind.MultiString);
         key.SetValue("IncludeFunFacts", IncludeFunFacts ? 1 : 0, RegistryValueKind.DWord);
         key.SetValue("MessageSeconds", MessageSeconds, RegistryValueKind.DWord);
+        key.SetValue("Design", Design.ToJson(), RegistryValueKind.String);
+    }
+
+    /// <summary>Saves just the design (the designer's Save button).</summary>
+    public static void SaveDesign(SaverDesign design)
+    {
+        using var key = Registry.CurrentUser.CreateSubKey(KeyPath, writable: true);
+        key.SetValue("Design", design.ToJson(), RegistryValueKind.String);
     }
 
     private static int ReadInt(RegistryKey key, string name, int fallback) =>

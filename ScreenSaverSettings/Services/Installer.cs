@@ -70,8 +70,6 @@ public static class Installer
 
     public static void Uninstall()
     {
-        PauseService.RequestResume();
-
         // Don't leave Windows pointing at a screen saver that's about to be deleted.
         var settings = ScreenSaverSettingsStore.Load();
         if (ModernSaverFile.IsModernSaver(settings.SaverPath))
@@ -80,6 +78,15 @@ public static class Installer
         }
 
         AppSettings.DeleteAll();
+        try
+        {
+            SaverDesign.DeletePictures();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // A picture is in use; it's only a copy, so leave it.
+        }
+
         UnregisterScreenSaverVerbs();
         Registry.CurrentUser.DeleteSubKeyTree(UninstallKeyPath, throwOnMissingSubKey: false);
 

@@ -19,7 +19,7 @@ namespace ScreenSaverSettings;
 ///   --uninstall                 the uninstaller (add --quiet for no window)
 ///   --options "file.scr"        that screen saver's options (right-click › Configure)
 ///   --select "file.scr"         the main window with that screen saver picked (right-click › Install)
-///   --pause minutes             the hidden helper behind "Pause screen saver" (0 = until resumed)
+///   --designer                  the designer for the Modern Screen Saver's Custom style
 ///   /s, /p hwnd, /c             the Modern Screen Saver itself (how Windows starts ModernScreenSaver.scr)
 /// </summary>
 public partial class App : Application
@@ -46,23 +46,6 @@ public partial class App : Application
             return;
         }
 
-        if (GetValue(args, "--pause") is { } pauseMinutes)
-        {
-            ShutdownMode = ShutdownMode.OnExplicitShutdown;
-            var minutes = int.TryParse(pauseMinutes, out var m) ? Math.Max(0, m) : 0;
-            var helper = new Thread(() =>
-            {
-                PauseService.RunPause(minutes);
-                Dispatcher.BeginInvoke(() => Shutdown());
-            })
-            {
-                IsBackground = false,
-                Name = "Pause",
-            };
-            helper.Start();
-            return;
-        }
-
         // Match the user's Windows light/dark choice and accent colour from the very first frame.
         ApplicationThemeManager.Apply(GetSystemAppTheme(), WindowBackdropType.Mica, updateAccent: true);
 
@@ -80,6 +63,16 @@ public partial class App : Application
             }
 
             Show(options);
+            return;
+        }
+
+        if (HasFlag(args, "--designer"))
+        {
+            Show(new DesignerWindow(ModernSaverOptions.Load())
+            {
+                ShowInTaskbar = true,
+                WindowStartupLocation = WindowStartupLocation.CenterScreen,
+            });
             return;
         }
 

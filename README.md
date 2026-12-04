@@ -8,14 +8,17 @@ Made with ❤️ by Brayden
 
 ## Features
 
-- **A brand-new Modern Screen Saver** with four styles:
+- **A brand-new Modern Screen Saver** with five styles:
   - **Aurora**: soft glows of color drifting across the screen, in four color themes.
   - **Clock**: a big, clear clock and date over a blurred copy of your wallpaper. It glides around slowly so nothing burns in.
   - **Photos**: your pictures with a slow zoom and pan, smooth crossfades, the right way up even if your phone saved them sideways,
     and optional captions from the file names.
   - **Messages**: your own messages, optionally mixed with "Did you know?" facts.
-- **Pause screen saver** for 30 minutes to "until I resume", for presentations and videos. Your screen stays on, and the
-  normal setting comes back by itself, even after a restart.
+  - **Custom**: design your own screen in a what-you-see-is-what-you-get **designer**. Drag in text, the time, the date,
+    pictures and shapes, then pick fonts, colors, sizes and a background. What you see in the designer is exactly what
+    shows on screen.
+- **Made for more than one screen.** The screen saver fills every screen, and you choose where the time shows:
+  on all of them, only the main one, or one particular screen.
 - **Add any screen saver file** (`.scr`) from anywhere on your PC. The classic window only lists ones in the Windows folder.
 - **Fits in on Windows 11.** Fluent design with the Mica background, light and dark mode, and your accent color.
 - **Live preview.** The selected screen saver plays inside the little monitor, just like the classic window.
@@ -28,7 +31,9 @@ Made with ❤️ by Brayden
 | --- | --- |
 | ![Modern Screen Saver options](docs/modern-screen-saver.png) | ![3D Text options](docs/3d-text-options.png) |
 
-![The four Modern Screen Saver styles](docs/styles.png)
+![The Modern Screen Saver styles](docs/styles.png)
+
+![The designer for the Custom style](docs/designer.png)
 
 ## Install
 
@@ -67,6 +72,7 @@ and attach the new Setup file to a new GitHub release. Running the new Setup upd
 | `--quiet` | With `--install` or `--uninstall`: no windows, for scripts and IT admins |
 | `--options <file.scr>` | Opens that screen saver's options |
 | `--select <file.scr>` | Opens Screen Saver Settings with that screen saver picked |
+| `--designer` | Opens the designer for the Modern Screen Saver's Custom style |
 | `/s`, `/p <window>`, `/c` | The standard screen saver switches, used when Windows runs `ModernScreenSaver.scr` |
 
 ## Built with

@@ -1,0 +1,264 @@
+<ui:FluentWindow x:Class="ScreenSaverSettings.Views.DesignerWindow"
+                 xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                 xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+                 Title="Design your screen saver"
+                 Width="1240" Height="800"
+                 MinWidth="900" MinHeight="560"
+                 WindowStartupLocation="CenterOwner"
+                 ShowInTaskbar="False"
+                 ExtendsContentIntoTitleBar="True"
+                 WindowBackdropType="Mica"
+                 WindowCornerPreference="Round"
+                 Icon="pack://application:,,,/Assets/app.ico">
+
+    <Window.Resources>
+        <Style x:Key="PropLabel" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Margin" Value="0,16,0,6" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+        </Style>
+        <Style x:Key="ToolSeparator" TargetType="Border">
+            <Setter Property="Width" Value="1" />
+            <Setter Property="Height" Value="24" />
+            <Setter Property="Margin" Value="6,0,10,0" />
+            <Setter Property="Background" Value="{DynamicResource DividerStrokeColorDefaultBrush}" />
+        </Style>
+        <DataTemplate x:Key="FontItem">
+            <TextBlock Text="{Binding}" FontFamily="{Binding}" FontSize="14" />
+        </DataTemplate>
+    </Window.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <ui:TitleBar Grid.Row="0" Title="Design your screen saver" ShowMinimize="False">
+            <ui:TitleBar.Icon>
+                <ui:ImageIcon Source="pack://application:,,,/Assets/app-64.png" />
+            </ui:TitleBar.Icon>
+        </ui:TitleBar>
+
+        <!-- Toolbar -->
+        <Grid Grid.Row="1" Margin="24,2,24,12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <WrapPanel VerticalAlignment="Center">
+                <ui:Button Margin="0,0,6,0" Content="Text" Icon="{ui:SymbolIcon TextT24}" ToolTip="Add text" Click="AddText_Click" />
+                <ui:Button Margin="0,0,6,0" Content="Clock" Icon="{ui:SymbolIcon Clock24}" ToolTip="Add the time" Click="AddClock_Click" />
+                <ui:Button Margin="0,0,6,0" Content="Date" Icon="{ui:SymbolIcon CalendarLtr24}" ToolTip="Add today's date" Click="AddDate_Click" />
+                <ui:Button Margin="0,0,6,0" Content="Picture" Icon="{ui:SymbolIcon ImageAdd24}" ToolTip="Add a picture" Click="AddPicture_Click" />
+                <ui:Button Margin="0,0,6,0" Content="Shape" Icon="{ui:SymbolIcon Shapes24}" ToolTip="Add a shape, for example a see-through panel behind text" Click="AddShape_Click" />
+                <Border Style="{StaticResource ToolSeparator}" />
+                <ui:Button x:Name="UndoButton" Margin="0,0,6,0" Padding="9" Icon="{ui:SymbolIcon ArrowUndo24}" ToolTip="Undo (Ctrl+Z)"
+                           AutomationProperties.Name="Undo" Click="Undo_Click" />
+                <ui:Button x:Name="RedoButton" Margin="0,0,6,0" Padding="9" Icon="{ui:SymbolIcon ArrowRedo24}" ToolTip="Redo (Ctrl+Y)"
+                           AutomationProperties.Name="Redo" Click="Redo_Click" />
+                <Border Style="{StaticResource ToolSeparator}" />
+                <ui:Button x:Name="DuplicateButton" Margin="0,0,6,0" Padding="9" Icon="{ui:SymbolIcon Copy24}" ToolTip="Duplicate (Ctrl+D)"
+                           AutomationProperties.Name="Duplicate" Click="Duplicate_Click" />
+                <ui:Button x:Name="FrontButton" Margin="0,0,6,0" Padding="9" Icon="{ui:SymbolIcon ArrowUp24}" ToolTip="Bring to front"
+                           AutomationProperties.Name="Bring to front" Click="Front_Click" />
+                <ui:Button x:Name="BackButton" Margin="0,0,6,0" Padding="9" Icon="{ui:SymbolIcon ArrowDown24}" ToolTip="Send to back"
+                           AutomationProperties.Name="Send to back" Click="Back_Click" />
+                <ui:Button x:Name="DeleteButton" Margin="0,0,6,0" Padding="9" Icon="{ui:SymbolIcon Delete24}" ToolTip="Delete (Del)"
+                           AutomationProperties.Name="Delete" Click="Delete_Click" />
+            </WrapPanel>
+            <ui:Button Grid.Column="1" Content="Preview full screen" Icon="{ui:SymbolIcon Play24}"
+                       ToolTip="See your design on the whole screen. Move the mouse or press any key to stop."
+                       Click="FullPreview_Click" />
+        </Grid>
+
+        <!-- Stage + properties -->
+        <Grid Grid.Row="2">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="320" />
+            </Grid.ColumnDefinitions>
+
+            <Border Margin="24,0,12,16"
+                    CornerRadius="8"
+                    Background="{DynamicResource CardBackgroundFillColorSecondaryBrush}"
+                    BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                    BorderThickness="1">
+                <Viewbox Margin="20" Stretch="Uniform">
+                    <!-- The screen, in the same units the screen saver uses (1080 tall) -->
+                    <Grid x:Name="Stage" ClipToBounds="True" Background="Black">
+                        <ContentControl x:Name="BackgroundLayer" Focusable="False" IsTabStop="False" IsHitTestVisible="False" />
+                        <Canvas x:Name="ItemsLayer" Background="Transparent" />
+                        <Canvas x:Name="SelectionLayer">
+                            <Line x:Name="VerticalGuide" StrokeThickness="3" StrokeDashArray="4 3" Visibility="Collapsed" IsHitTestVisible="False" />
+                            <Line x:Name="HorizontalGuide" StrokeThickness="3" StrokeDashArray="4 3" Visibility="Collapsed" IsHitTestVisible="False" />
+                            <Rectangle x:Name="SelectionBox" StrokeThickness="4" StrokeDashArray="3 2" RadiusX="6" RadiusY="6"
+                                       Visibility="Collapsed" IsHitTestVisible="False" />
+                            <Border x:Name="ResizeHandle" Width="36" Height="36" CornerRadius="18" BorderThickness="5"
+                                    Background="White" Cursor="SizeNWSE" Visibility="Collapsed"
+                                    ToolTip="Drag to resize" />
+                        </Canvas>
+                    </Grid>
+                </Viewbox>
+            </Border>
+
+            <ScrollViewer Grid.Column="1" Margin="0,0,0,16" VerticalScrollBarVisibility="Auto">
+                <StackPanel Margin="0,0,24,8">
+                    <TextBlock x:Name="PropertiesTitle" FontSize="20" FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextFillColorPrimaryBrush}" Text="Background" />
+                    <TextBlock x:Name="PropertiesHint" Margin="0,4,0,0" FontSize="12" TextWrapping="Wrap"
+                               Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+
+                    <!-- Background (nothing selected) -->
+                    <StackPanel x:Name="BackgroundProps">
+                        <TextBlock Style="{StaticResource PropLabel}" Text="Background" />
+                        <ComboBox x:Name="BackgroundCombo" HorizontalAlignment="Stretch" AutomationProperties.Name="Background"
+                                  SelectionChanged="BackgroundCombo_SelectionChanged">
+                            <ComboBoxItem Content="Flowing colors" />
+                            <ComboBoxItem Content="Your wallpaper (blurred)" />
+                            <ComboBoxItem Content="A picture" />
+                            <ComboBoxItem Content="Solid color" />
+                        </ComboBox>
+
+                        <StackPanel x:Name="ThemeRow">
+                            <TextBlock Style="{StaticResource PropLabel}" Text="Colors" />
+                            <WrapPanel x:Name="ThemeSwatches" />
+                        </StackPanel>
+
+                        <StackPanel x:Name="SolidRow">
+                            <TextBlock Style="{StaticResource PropLabel}" Text="Color" />
+                            <WrapPanel x:Name="SolidSwatches" />
+                            <ui:TextBox x:Name="SolidHexBox" Margin="0,4,0,0" PlaceholderText="#101820" MaxLength="9"
+                                        AutomationProperties.Name="Background color code" LostKeyboardFocus="SolidHexBox_Commit" KeyDown="HexBox_KeyDown" />
+                        </StackPanel>
+
+                        <StackPanel x:Name="BackgroundPictureRow">
+                            <TextBlock Style="{StaticResource PropLabel}" Text="Picture" />
+                            <TextBlock x:Name="BackgroundPictureName" Margin="0,0,0,8" FontSize="13" TextTrimming="CharacterEllipsis"
+                                       Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                            <ui:Button Content="Choose a picture" Icon="{ui:SymbolIcon FolderOpen24}" Click="BackgroundPicture_Click" />
+                        </StackPanel>
+
+                        <TextBlock Style="{StaticResource PropLabel}" Text="Screen care" />
+                        <ui:ToggleSwitch x:Name="DriftToggle" Content="Move everything slowly" Checked="DriftToggle_Changed" Unchecked="DriftToggle_Changed" />
+                        <TextBlock Margin="0,6,0,0" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                                   Text="Shifts your design a little every 30 seconds, so nothing burns into the screen." />
+                    </StackPanel>
+
+                    <!-- The selected item -->
+                    <StackPanel x:Name="ItemProps" Visibility="Collapsed">
+                        <StackPanel x:Name="TextRow">
+                            <TextBlock Style="{StaticResource PropLabel}" Text="Text" />
+                            <ui:TextBox x:Name="ItemTextBox" MinHeight="64" AcceptsReturn="True" TextWrapping="Wrap"
+                                        AutomationProperties.Name="Text" TextChanged="ItemTextBox_TextChanged" />
+                        </StackPanel>
+
+                        <StackPanel x:Name="FontRows">
+                            <TextBlock Style="{StaticResource PropLabel}" Text="Font" />
+                            <ComboBox x:Name="FontCombo" HorizontalAlignment="Stretch" ItemTemplate="{StaticResource FontItem}"
+                                      AutomationProperties.Name="Font" SelectionChanged="FontCombo_SelectionChanged" />
+
+                            <TextBlock Style="{StaticResource PropLabel}" Text="Size" />
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="44" />
+                                </Grid.ColumnDefinitions>
+                                <Slider x:Name="FontSizeSlider" Minimum="12" Maximum="400" VerticalAlignment="Center"
+                                        AutomationProperties.Name="Text size" ValueChanged="FontSizeSlider_ValueChanged" />
+                                <TextBlock x:Name="FontSizeText" Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                           Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                            </Grid>
+
+                            <TextBlock Style="{StaticResource PropLabel}" Text="Style" />
+                            <StackPanel Orientation="Horizontal">
+                                <ToggleButton x:Name="BoldToggle" Width="40" Height="34" Margin="0,0,4,0" ToolTip="Bold"
+                                              AutomationProperties.Name="Bold" Checked="Bold_Changed" Unchecked="Bold_Changed">
+                                    <ui:SymbolIcon Symbol="TextBold24" />
+                                </ToggleButton>
+                                <ToggleButton x:Name="ItalicToggle" Width="40" Height="34" Margin="0,0,14,0" ToolTip="Italic"
+                                              AutomationProperties.Name="Italic" Checked="Italic_Changed" Unchecked="Italic_Changed">
+                                    <ui:SymbolIcon Symbol="TextItalic24" />
+                                </ToggleButton>
+                                <RadioButton x:Name="AlignLeft" GroupName="Align" Style="{StaticResource {x:Type ToggleButton}}"
+                                             Width="40" Height="34" Margin="0,0,4,0" ToolTip="Align left"
+                                             AutomationProperties.Name="Align left" Checked="Align_Changed">
+                                    <ui:SymbolIcon Symbol="TextAlignLeft24" />
+                                </RadioButton>
+                                <RadioButton x:Name="AlignCenter" GroupName="Align" Style="{StaticResource {x:Type ToggleButton}}"
+                                             Width="40" Height="34" Margin="0,0,4,0" ToolTip="Center"
+                                             AutomationProperties.Name="Center" Checked="Align_Changed">
+                                    <ui:SymbolIcon Symbol="TextAlignCenter24" />
+                                </RadioButton>
+                                <RadioButton x:Name="AlignRight" GroupName="Align" Style="{StaticResource {x:Type ToggleButton}}"
+                                             Width="40" Height="34" ToolTip="Align right"
+                                             AutomationProperties.Name="Align right" Checked="Align_Changed">
+                                    <ui:SymbolIcon Symbol="TextAlignRight24" />
+                                </RadioButton>
+                            </StackPanel>
+                        </StackPanel>
+
+                        <StackPanel x:Name="ColorRow">
+                            <TextBlock Style="{StaticResource PropLabel}" Text="Color" />
+                            <WrapPanel x:Name="ItemSwatches" />
+                            <ui:TextBox x:Name="ItemHexBox" Margin="0,4,0,0" PlaceholderText="#FFFFFF" MaxLength="9"
+                                        AutomationProperties.Name="Color code" LostKeyboardFocus="ItemHexBox_Commit" KeyDown="HexBox_KeyDown" />
+                        </StackPanel>
+
+                        <StackPanel x:Name="PictureRow">
+                            <TextBlock Style="{StaticResource PropLabel}" Text="Picture" />
+                            <ui:Button Content="Change picture" Icon="{ui:SymbolIcon FolderOpen24}" Click="ChangePicture_Click" />
+                        </StackPanel>
+
+                        <StackPanel x:Name="CornerRow">
+                            <TextBlock Style="{StaticResource PropLabel}" Text="Rounded corners" />
+                            <Slider x:Name="CornerSlider" Minimum="0" Maximum="200" AutomationProperties.Name="Rounded corners"
+                                    ValueChanged="CornerSlider_ValueChanged" />
+                        </StackPanel>
+
+                        <TextBlock Style="{StaticResource PropLabel}" Text="Opacity" />
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="44" />
+                            </Grid.ColumnDefinitions>
+                            <Slider x:Name="OpacitySlider" Minimum="10" Maximum="100" VerticalAlignment="Center"
+                                    AutomationProperties.Name="Opacity" ValueChanged="OpacitySlider_ValueChanged" />
+                            <TextBlock x:Name="OpacityText" Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                       Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                        </Grid>
+
+                        <TextBlock Style="{StaticResource PropLabel}" Text="Effects" />
+                        <ui:ToggleSwitch x:Name="ShadowToggle" Content="Shadow" Checked="Shadow_Changed" Unchecked="Shadow_Changed" />
+                    </StackPanel>
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
+
+        <!-- Footer -->
+        <Border Grid.Row="3"
+                Background="{DynamicResource LayerFillColorAltBrush}"
+                BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}"
+                BorderThickness="0,1,0,0"
+                Padding="24,16">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <ui:Button Content="Start over" Icon="{ui:SymbolIcon ArrowReset24}" Appearance="Transparent" Click="StartOver_Click" />
+                <TextBlock x:Name="FooterText" Grid.Column="1" Margin="16,0" VerticalAlignment="Center" FontSize="12" TextWrapping="Wrap"
+                           Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                           Text="Drag things to move them, and drag the round handle to resize. Arrow keys nudge. Delete removes." />
+                <StackPanel Grid.Column="2" Orientation="Horizontal">
+                    <ui:Button Content="Save" Appearance="Primary" Width="108" Click="Save_Click" />
+                    <ui:Button Content="Cancel" Width="108" Margin="8,0,0,0" Click="Cancel_Click" />
+                </StackPanel>
+            </Grid>
+        </Border>
+    </Grid>
+</ui:FluentWindow>

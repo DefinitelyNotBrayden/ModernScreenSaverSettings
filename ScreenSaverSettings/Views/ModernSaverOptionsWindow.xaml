@@ -109,7 +109,7 @@
 
                 <!-- Style -->
                 <TextBlock Style="{StaticResource SectionHeaderText}" Text="Style" />
-                <UniformGrid Columns="4" Margin="0,0,-8,4">
+                <UniformGrid Columns="5" Margin="0,0,-8,4">
                     <RadioButton x:Name="AuroraStyle" GroupName="Style" Style="{StaticResource StyleTile}"
                                  AutomationProperties.Name="Aurora style" Checked="Option_Changed">
                         <StackPanel>
@@ -146,10 +146,34 @@
                             <TextBlock Style="{StaticResource TileSubtitle}" Text="Words and facts" />
                         </StackPanel>
                     </RadioButton>
+                    <RadioButton x:Name="CustomStyle" GroupName="Style" Style="{StaticResource StyleTile}"
+                                 AutomationProperties.Name="Custom style" Checked="Option_Changed">
+                        <StackPanel>
+                            <ui:SymbolIcon Symbol="DesignIdeas24" FontSize="26" HorizontalAlignment="Center"
+                                           Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" />
+                            <TextBlock Style="{StaticResource TileTitle}" Text="Custom" />
+                            <TextBlock Style="{StaticResource TileSubtitle}" Text="Design your own" />
+                        </StackPanel>
+                    </RadioButton>
                 </UniformGrid>
 
+                <!-- Custom -->
+                <StackPanel x:Name="CustomSection">
+                    <TextBlock Style="{StaticResource SectionHeaderText}" Text="Your design" />
+                    <ui:CardControl Margin="0,0,0,4" Icon="{ui:SymbolIcon DesignIdeas24}">
+                        <ui:CardControl.Header>
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource CardTitleText}" Text="Designer" />
+                                <TextBlock Style="{StaticResource CardDescriptionText}"
+                                           Text="Place text, the time, pictures and shapes exactly where you want them, and see the result as you go" />
+                            </StackPanel>
+                        </ui:CardControl.Header>
+                        <ui:Button Content="Open designer" Appearance="Primary" Icon="{ui:SymbolIcon Edit24}" Click="OpenDesigner_Click" />
+                    </ui:CardControl>
+                </StackPanel>
+
                 <!-- Look -->
-                <TextBlock Style="{StaticResource SectionHeaderText}" Text="Look" />
+                <TextBlock x:Name="LookHeader" Style="{StaticResource SectionHeaderText}" Text="Look" />
 
                 <ui:CardControl x:Name="ColorsCard" Margin="0,0,0,4" Icon="{ui:SymbolIcon Color24}">
                     <ui:CardControl.Header>
@@ -192,6 +216,17 @@
                     <ui:ToggleSwitch x:Name="ShowClockToggle" OnContent="On" OffContent="Off"
                                      AutomationProperties.Name="Show the time"
                                      Checked="Option_Changed" Unchecked="Option_Changed" />
+                </ui:CardControl>
+
+                <ui:CardControl x:Name="TimeScreensCard" Margin="0,0,0,4" Icon="{ui:SymbolIcon DesktopArrowRight24}">
+                    <ui:CardControl.Header>
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource CardTitleText}" Text="Show the time on" />
+                            <TextBlock Style="{StaticResource CardDescriptionText}" Text="You have more than one screen. Pick where the time appears." />
+                        </StackPanel>
+                    </ui:CardControl.Header>
+                    <ComboBox x:Name="TimeScreensCombo" MinWidth="200" AutomationProperties.Name="Show the time on"
+                              SelectionChanged="Option_Changed" />
                 </ui:CardControl>
 
                 <!-- Photos -->

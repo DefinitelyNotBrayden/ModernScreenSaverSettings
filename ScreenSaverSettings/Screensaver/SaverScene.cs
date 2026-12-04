@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Globalization;
 using IOPath = System.IO.Path;
 using System.Windows;
 using System.Windows.Controls;
@@ -28,6 +27,7 @@ public sealed class SaverScene : Viewbox
     private readonly ModernSaverOptions _options;
     private readonly Size _pictureSize;
     private readonly bool _isPreview;
+    private readonly bool _showTime;
     private readonly Grid _root;
     private readonly Random _random = new();
     private readonly List<DispatcherTimer> _timers = new();
@@ -36,6 +36,7 @@ public sealed class SaverScene : Viewbox
     private TimeSpan? _lastFrame;
     private bool _running;
     private bool _built;
+    private Action? _shapeChanged;
 
     // Slideshow
     private Grid? _slides;
@@ -47,11 +48,13 @@ public sealed class SaverScene : Viewbox
     /// <param name="options">What to show (copied, so later changes don't affect a running scene).</param>
     /// <param name="pictureSize">Size in pixels the scene fills on screen, so photos are loaded no bigger than needed.</param>
     /// <param name="isPreview">Small previews animate at 30 frames a second to go easy on the PC.</param>
-    public SaverScene(ModernSaverOptions options, Size pictureSize, bool isPreview)
+    /// <param name="showTime">False on screens chosen not to show the time (with more than one screen).</param>
+    public SaverScene(ModernSaverOptions options, Size pictureSize, bool isPreview, bool showTime = true)
     {
         _options = options.Clone();
         _pictureSize = pictureSize;
         _isPreview = isPreview;
+        _showTime = showTime;
 
         Stretch = Stretch.Fill;
         ClipToBounds = true;
@@ -71,7 +74,12 @@ public sealed class SaverScene : Viewbox
     {
         if (ActualWidth > 0 && ActualHeight > 0)
         {
-            _root.Width = Math.Round(H * ActualWidth / ActualHeight);
+            var width = Math.Round(H * ActualWidth / ActualHeight);
+            if (width != _root.Width)
+            {
+                _root.Width = width;
+                _shapeChanged?.Invoke();
+            }
         }
     }
 
@@ -152,12 +160,16 @@ public sealed class SaverScene : Viewbox
                     AddAurora(dim: 0.2);
                 }
 
-                AddBigClock();
+                if (_showTime)
+                {
+                    AddBigClock();
+                }
+
                 break;
 
             case SaverStyle.Slideshow:
                 AddSlideshow();
-                if (_options.ShowClock)
+                if (_options.ShowClock && _showTime)
                 {
                     AddCornerClock();
                 }
@@ -167,16 +179,20 @@ public sealed class SaverScene : Viewbox
             case SaverStyle.Messages:
                 AddAurora(dim: 0.3);
                 AddMessages();
-                if (_options.ShowClock)
+                if (_options.ShowClock && _showTime)
                 {
                     AddCornerClock();
                 }
 
                 break;
 
+            case SaverStyle.Custom:
+                AddDesign();
+                break;
+
             default:
                 AddAurora(dim: 0);
-                if (_options.ShowClock)
+                if (_options.ShowClock && _showTime)
                 {
                     AddCornerClock();
                 }
@@ -198,9 +214,9 @@ public sealed class SaverScene : Viewbox
     private sealed record Glow(Ellipse Shape, TranslateTransform Move, double Size,
                                double SpeedX, double SpeedY, double PhaseX, double PhaseY, double RangeX, double RangeY);
 
-    private void AddAurora(double dim, int? insertAt = null)
+    private void AddAurora(double dim, int? insertAt = null, SaverColors? palette = null)
     {
-        var (background, colors) = GetPalette(_options.Colors);
+        var (background, colors) = GetPalette(palette ?? _options.Colors);
         var canvas = new Canvas { Background = Frozen(new SolidColorBrush(background)), IsHitTestVisible = false };
         var glows = new List<Glow>();
 
@@ -317,11 +333,11 @@ public sealed class SaverScene : Viewbox
         void Update()
         {
             var now = DateTime.Now;
-            var (clock, ampm) = FormatTime(now);
+            var (clock, ampm) = TimeText.Split(now);
             time.Text = clock;
             designator.Text = ampm ?? string.Empty;
             designator.Visibility = ampm is null ? Visibility.Collapsed : Visibility.Visible;
-            date.Text = FormatDate(now);
+            date.Text = TimeText.Date(now);
         }
 
         Update();
@@ -357,9 +373,9 @@ public sealed class SaverScene : Viewbox
         void Update()
         {
             var now = DateTime.Now;
-            var (clock, ampm) = FormatTime(now);
+            var (clock, ampm) = TimeText.Split(now);
             time.Text = ampm is null ? clock : $"{clock} {ampm}";
-            date.Text = FormatDate(now);
+            date.Text = TimeText.Date(now);
         }
 
         Update();
@@ -367,26 +383,100 @@ public sealed class SaverScene : Viewbox
         Every(TimeSpan.FromSeconds(60), () => GlideTo(drift, 24, 18, seconds: 4));
     }
 
-    /// <summary>Splits the time into "3:45" and "PM", following the PC's region settings.</summary>
-    private static (string Time, string? AmPm) FormatTime(DateTime now)
+    // ----- Custom design (made in the designer) -----
+
+    private void AddDesign()
     {
-        var culture = CultureInfo.CurrentCulture;
-        var pattern = culture.DateTimeFormat.ShortTimePattern;
-        var hasDesignator = pattern.Contains('t');
-        var timePattern = pattern.Replace("tt", string.Empty).Replace("t", string.Empty).Trim();
-        if (timePattern.Length == 1)
+        var design = _options.Design;
+        switch (design.Background)
         {
-            timePattern = "%" + timePattern;
+            case DesignBackground.Wallpaper when AddWallpaperBackground():
+            case DesignBackground.Picture when AddPictureBackground(design.BackgroundPicture):
+                break;
+            case DesignBackground.Solid:
+                _root.Children.Add(new Rectangle { Fill = DesignRenderer.BrushFrom(design.SolidColor, Colors.Black), IsHitTestVisible = false });
+                break;
+            default:
+                AddAurora(dim: 0, palette: design.Colors);
+                break;
         }
 
-        var ampm = hasDesignator ? now.ToString("tt", culture) : null;
-        return (now.ToString(timePattern, culture), string.IsNullOrWhiteSpace(ampm) ? null : ampm);
+        var drift = new TranslateTransform();
+        var canvas = new Canvas { IsHitTestVisible = false, RenderTransform = drift };
+        var placed = new List<(FrameworkElement Element, DesignItem Item)>();
+        var now = DateTime.Now;
+        foreach (var item in design.Items)
+        {
+            // Screens chosen not to show the time leave out the clock and date.
+            if (item.ShowsTime && !_showTime)
+            {
+                continue;
+            }
+
+            var element = DesignRenderer.Create(item, now);
+            canvas.Children.Add(element);
+            placed.Add((element, item));
+        }
+
+        void Layout()
+        {
+            foreach (var (element, item) in placed)
+            {
+                DesignRenderer.Place(element, item, W, H);
+            }
+        }
+
+        Layout();
+        _shapeChanged += Layout;
+        _root.Children.Add(canvas);
+
+        var live = placed.Where(p => p.Item.ShowsTime && p.Element is TextBlock).ToList();
+        if (live.Count > 0)
+        {
+            Every(TimeSpan.FromSeconds(1), () =>
+            {
+                var time = DateTime.Now;
+                foreach (var (element, item) in live)
+                {
+                    ((TextBlock)element).Text = DesignRenderer.TextFor(item, time);
+                }
+            });
+        }
+
+        if (design.Drift)
+        {
+            Every(TimeSpan.FromSeconds(30), () => GlideTo(drift, W * 0.02, H * 0.025, seconds: 6));
+        }
     }
 
-    private static string FormatDate(DateTime now)
+    /// <summary>A picture of your choice filling the screen, with a very slow zoom.</summary>
+    private bool AddPictureBackground(string? path)
     {
-        var culture = CultureInfo.CurrentCulture;
-        return $"{now.ToString("dddd", culture)}, {now.ToString(culture.DateTimeFormat.MonthDayPattern, culture)}";
+        if (string.IsNullOrWhiteSpace(path) || PictureLoader.TryLoad(path, _pictureSize) is not { } picture)
+        {
+            return false;
+        }
+
+        var zoom = new ScaleTransform(1, 1);
+        var image = new Image
+        {
+            Source = picture,
+            Stretch = Stretch.UniformToFill,
+            RenderTransformOrigin = new Point(0.5, 0.5),
+            RenderTransform = zoom,
+        };
+        RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.HighQuality);
+        _root.Children.Add(image);
+
+        var breathe = new DoubleAnimation(1.0, 1.06, TimeSpan.FromSeconds(60))
+        {
+            AutoReverse = true,
+            RepeatBehavior = RepeatBehavior.Forever,
+            EasingFunction = Smooth,
+        };
+        zoom.BeginAnimation(ScaleTransform.ScaleXProperty, breathe);
+        zoom.BeginAnimation(ScaleTransform.ScaleYProperty, breathe);
+        return true;
     }
 
     // ----- Slideshow -----

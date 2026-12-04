@@ -227,32 +227,6 @@
                                      Unchecked="SecureToggle_Changed" />
                 </ui:CardControl>
 
-                <ui:CardControl x:Name="PauseCard" Margin="0,0,0,4" Icon="{ui:SymbolIcon PauseCircle24}">
-                    <ui:CardControl.Header>
-                        <StackPanel>
-                            <TextBlock Style="{StaticResource CardTitleText}" Text="Pause screen saver" />
-                            <TextBlock x:Name="PauseDescriptionText" Style="{StaticResource CardDescriptionText}"
-                                       Text="Keeps the screen on with no screen saver, for presentations and videos" />
-                        </StackPanel>
-                    </ui:CardControl.Header>
-                    <Grid>
-                        <StackPanel x:Name="PauseControls" Orientation="Horizontal">
-                            <ComboBox x:Name="PauseDurationCombo" Width="150" SelectedIndex="1"
-                                      AutomationProperties.Name="How long to pause">
-                                <ComboBoxItem Content="30 minutes" Tag="30" />
-                                <ComboBoxItem Content="1 hour" Tag="60" />
-                                <ComboBoxItem Content="2 hours" Tag="120" />
-                                <ComboBoxItem Content="4 hours" Tag="240" />
-                                <ComboBoxItem Content="Until I resume" Tag="0" />
-                            </ComboBox>
-                            <ui:Button x:Name="PauseButton" Margin="8,0,0,0" Content="Pause"
-                                       Icon="{ui:SymbolIcon Pause24}" Click="PauseButton_Click" />
-                        </StackPanel>
-                        <ui:Button x:Name="ResumeButton" Content="Resume now" Appearance="Primary"
-                                   Icon="{ui:SymbolIcon Play24}" Visibility="Collapsed" Click="ResumeButton_Click" />
-                    </Grid>
-                </ui:CardControl>
-
                 <TextBlock Style="{StaticResource SectionHeaderText}" Text="Related settings" />
 
                 <ui:CardAction Margin="0,0,0,4"
