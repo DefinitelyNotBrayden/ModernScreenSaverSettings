@@ -1,0 +1,299 @@
+﻿using System.ComponentModel;
+using System.Diagnostics;
+using System.IO;
+using System.Security;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Interop;
+using System.Windows.Media.Imaging;
+using ScreenSaverSettings.Services;
+using ScreenSaverSettings.Views;
+using Wpf.Ui.Appearance;
+using Wpf.Ui.Controls;
+
+namespace ScreenSaverSettings;
+
+public partial class MainWindow : FluentWindow
+{
+    private IReadOnlyList<ScreenSaverInfo> _savers = Array.Empty<ScreenSaverInfo>();
+    private ScreenSaverSettingsState _saved;
+    private readonly string? _preselectPath;
+    private bool _loading = true;
+    private bool _externalRunning;
+
+    /// <param name="preselectPath">A screen saver to pick straight away (right-click › Install on a .scr file).</param>
+    public MainWindow(string? preselectPath = null)
+    {
+        InitializeComponent();
+        _preselectPath = preselectPath;
+        VersionText.Text = $"Version {AppInfo.Version}";
+        _saved = ScreenSaverSettingsStore.Load();
+        WindowSizing.FitToWorkArea(this);
+
+        Loaded += OnLoaded;
+        Closed += (_, _) => PreviewHost.Stop();
+    }
+
+    private ScreenSaverInfo SelectedSaver => SaverCombo.SelectedItem as ScreenSaverInfo ?? ScreenSaverInfo.None;
+
+    private int WaitMinutes => (int)Math.Clamp(Math.Round(WaitBox.Value ?? _saved.WaitMinutes), 1, 9999);
+
+    private bool RequireSignIn => SecureToggle.IsChecked == true;
+
+    private ScreenSaverSettingsState CurrentState => new(SelectedSaver.Path, WaitMinutes, RequireSignIn);
+
+    private bool HasChanges =>
+        !ScreenSaverCatalog.SamePath(SelectedSaver.Path, _saved.SaverPath)
+        || WaitMinutes != _saved.WaitMinutes
+        || RequireSignIn != _saved.RequireSignIn;
+
+    private void OnLoaded(object sender, RoutedEventArgs e)
+    {
+        // Follow light/dark mode and accent colour changes while the window is open.
+        SystemThemeWatcher.Watch(this, WindowBackdropType.Mica, updateAccents: true);
+
+        LoadWallpaper();
+
+        var savers = ScreenSaverCatalog.Discover(_saved.SaverPath).ToList();
+
+        ScreenSaverInfo? preselected = null;
+        if (_preselectPath is not null)
+        {
+            preselected = savers.FirstOrDefault(s => s.Path is not null && ScreenSaverCatalog.SamePath(s.Path, _preselectPath));
+            if (preselected is null && ScreenSaverCatalog.NormalizePath(_preselectPath) is { } full && File.Exists(full))
+            {
+                preselected = ScreenSaverCatalog.Create(full);
+                savers.Add(preselected);
+            }
+        }
+
+        _savers = savers;
+        SaverCombo.ItemsSource = _savers;
+        SaverCombo.SelectedItem = preselected
+            ?? _savers.FirstOrDefault(s => ScreenSaverCatalog.SamePath(s.Path, _saved.SaverPath))
+            ?? ScreenSaverInfo.None;
+        WaitBox.Value = _saved.WaitMinutes;
+        SecureToggle.IsChecked = _saved.RequireSignIn;
+
+        _loading = false;
+        RefreshUi(restartPreview: true);
+    }
+
+    private void RefreshUi(bool restartPreview)
+    {
+        if (_loading)
+        {
+            return;
+        }
+
+        var saver = SelectedSaver;
+
+        SelectedNameText.Text = saver.DisplayName;
+        SelectedDescriptionText.Text = saver.Description;
+
+        var hasOptions = saver.OptionsKind != ScreenSaverOptionsKind.NoOptions;
+        PreviewButton.IsEnabled = !saver.IsNone && !_externalRunning;
+        SettingsButton.IsEnabled = hasOptions && !_externalRunning;
+        NoOptionsText.Visibility = !saver.IsNone && !hasOptions ? Visibility.Visible : Visibility.Collapsed;
+        WaitCard.IsEnabled = !saver.IsNone;
+        SecureCard.IsEnabled = !saver.IsNone;
+
+        if (saver.IsNone)
+        {
+            StatusIcon.Symbol = SymbolRegular.Info24;
+            StatusText.Text = "Screen saver is off";
+        }
+        else
+        {
+            StatusIcon.Symbol = SymbolRegular.Timer24;
+            StatusText.Text = $"Starts after {DescribeMinutes(WaitMinutes)} of inactivity"
+                + (RequireSignIn ? "  ·  Sign-in required" : string.Empty);
+        }
+
+        if (restartPreview && !_externalRunning)
+        {
+            if (saver.IsNone)
+            {
+                PreviewHost.Stop();
+                PreviewHost.Visibility = Visibility.Collapsed;
+            }
+            else
+            {
+                PreviewHost.Visibility = Visibility.Visible;
+                PreviewHost.Play(saver.Path!);
+            }
+        }
+
+        var changed = HasChanges;
+        ApplyButton.IsEnabled = changed;
+        FooterStatusText.Text = changed ? "You have changes that haven't been applied" : string.Empty;
+    }
+
+    private static string DescribeMinutes(int minutes)
+    {
+        if (minutes < 60)
+        {
+            return minutes == 1 ? "1 minute" : $"{minutes} minutes";
+        }
+
+        var hours = minutes / 60;
+        var rest = minutes % 60;
+        var hourText = hours == 1 ? "1 hour" : $"{hours} hours";
+        return rest == 0 ? hourText : $"{hourText} {rest} min";
+    }
+
+    private void SaverCombo_SelectionChanged(object sender, SelectionChangedEventArgs e) => RefreshUi(restartPreview: true);
+
+    private void WaitBox_ValueChanged(object sender, RoutedEventArgs e) => RefreshUi(restartPreview: false);
+
+    private void SecureToggle_Changed(object sender, RoutedEventArgs e) => RefreshUi(restartPreview: false);
+
+    private async void PreviewButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (SelectedSaver.Path is { } path)
+        {
+            await RunScreenSaverAsync(path, "/s");
+        }
+    }
+
+    private async void SettingsButton_Click(object sender, RoutedEventArgs e)
+    {
+        var saver = SelectedSaver;
+        if (saver.Path is not { } path)
+        {
+            return;
+        }
+
+        switch (saver.OptionsKind)
+        {
+            case ScreenSaverOptionsKind.Text3D:
+                ShowOptionsWindow(new Text3DOptionsWindow());
+                break;
+
+            case ScreenSaverOptionsKind.Photos:
+                ShowOptionsWindow(new PhotosOptionsWindow());
+                break;
+
+            case ScreenSaverOptionsKind.External:
+                // Third-party screen savers bring their own settings window.
+                var owner = new WindowInteropHelper(this).Handle;
+                await RunScreenSaverAsync(path, $"/c:{owner.ToInt64()}");
+                break;
+        }
+    }
+
+    private void ShowOptionsWindow(Window window)
+    {
+        window.Owner = this;
+        window.ShowDialog();
+
+        var saved = window switch
+        {
+            Text3DOptionsWindow t => t.Saved,
+            PhotosOptionsWindow p => p.Saved,
+            _ => false,
+        };
+
+        // The screen saver reads its options when it starts, so restart the preview to show the changes.
+        if (saved && !SelectedSaver.IsNone)
+        {
+            PreviewHost.Restart();
+        }
+    }
+
+    /// <summary>Runs the screen saver full screen (/s) or its own settings dialog (/c), then resumes the live preview.</summary>
+    private async Task RunScreenSaverAsync(string path, string arguments)
+    {
+        _externalRunning = true;
+        PreviewHost.Stop();
+        RefreshUi(restartPreview: false);
+
+        try
+        {
+            using var process = Process.Start(new ProcessStartInfo(path, arguments) { UseShellExecute = false });
+            if (process is not null)
+            {
+                await process.WaitForExitAsync();
+            }
+        }
+        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException)
+        {
+            FooterStatusText.Text = $"Couldn't open {SelectedSaver.DisplayName}: {ex.Message}";
+        }
+        finally
+        {
+            _externalRunning = false;
+            RefreshUi(restartPreview: true);
+        }
+    }
+
+    private void PowerSettings_Click(object sender, RoutedEventArgs e) => OpenSettingsPage("ms-settings:powersleep");
+
+    private void OpenSettingsPage(string uri)
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo(uri) { UseShellExecute = true });
+        }
+        catch (Win32Exception ex)
+        {
+            FooterStatusText.Text = $"Couldn't open Settings: {ex.Message}";
+        }
+    }
+
+    private void OkButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (!HasChanges || TryApply())
+        {
+            Close();
+        }
+    }
+
+    private void CancelButton_Click(object sender, RoutedEventArgs e) => Close();
+
+    private void ApplyButton_Click(object sender, RoutedEventArgs e) => TryApply();
+
+    private bool TryApply()
+    {
+        try
+        {
+            var state = CurrentState;
+            ScreenSaverSettingsStore.Save(state);
+            _saved = state;
+            RefreshUi(restartPreview: false);
+            return true;
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or SecurityException or IOException)
+        {
+            FooterStatusText.Text = $"Couldn't save your settings: {ex.Message}";
+            return false;
+        }
+    }
+
+    private void LoadWallpaper()
+    {
+        var path = ScreenSaverSettingsStore.GetWallpaperPath();
+        if (path is null)
+        {
+            return; // The gradient behind the image stays as a stand-in.
+        }
+
+        try
+        {
+            var image = new BitmapImage();
+            image.BeginInit();
+            image.UriSource = new Uri(path);
+            image.DecodePixelWidth = 600;
+            image.CacheOption = BitmapCacheOption.OnLoad;
+            image.CreateOptions = BitmapCreateOptions.IgnoreColorProfile;
+            image.EndInit();
+            image.Freeze();
+            WallpaperImage.Source = image;
+        }
+        catch (Exception ex) when (ex is IOException or NotSupportedException or UriFormatException
+                                       or FormatException or UnauthorizedAccessException)
+        {
+            // Unreadable wallpaper: keep the gradient.
+        }
+    }
+}

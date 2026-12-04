@@ -1,0 +1,11 @@
+<UserControl x:Class="ScreenSaverSettings.Controls.MadeWithLove"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             AutomationProperties.Name="Made with love by Brayden">
+    <!-- WPF can't draw colour emoji, so the heart emoji glyph is coloured red by hand. -->
+    <TextBlock FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}">
+        <Run Text="Made with" />
+        <Run Text="&#x2764;" FontFamily="Segoe UI Emoji" Foreground="#FFE81123" />
+        <Run Text="by Brayden" />
+    </TextBlock>
+</UserControl>
