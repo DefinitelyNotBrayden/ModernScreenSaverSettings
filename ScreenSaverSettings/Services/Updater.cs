@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Net.Http;
@@ -160,7 +161,10 @@ public static class Updater
         }
     }
 
-    /// <summary>True if the settings window or the screen saver is open (in a process other than this one).</summary>
+    /// <summary>
+    /// True if the installed app or its screen saver is running in another process, which an update would have to replace.
+    /// Copies run from anywhere else (or by other people on the same PC) don't count.
+    /// </summary>
     public static bool IsAppInUse()
     {
         var self = Environment.ProcessId;
@@ -170,9 +174,16 @@ public static class Updater
             {
                 using (process)
                 {
-                    if (process.Id != self)
+                    try
                     {
-                        return true;
+                        if (process.Id != self && process.MainModule?.FileName is { } file && Installer.IsInInstallFolder(file))
+                        {
+                            return true;
+                        }
+                    }
+                    catch (Exception ex) when (ex is Win32Exception or InvalidOperationException)
+                    {
+                        // Someone else's process (or one that just closed): it isn't using this person's copy.
                     }
                 }
             }

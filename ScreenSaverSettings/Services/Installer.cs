@@ -393,15 +393,16 @@ public static class Installer
         return schtasks.ExitCode;
     }
 
-    /// <summary>True for a file in the install folder, or one that's already gone (Windows may hold it as a short 8.3 path).</summary>
+    /// <summary>True for a file in the install folder, or one that's already gone.</summary>
     private static bool IsBeingRemoved(string path)
     {
         path = path.Trim().Trim('"');
-        if (!File.Exists(path))
-        {
-            return true;
-        }
+        return !File.Exists(path) || IsInInstallFolder(path);
+    }
 
+    /// <summary>True for a file in the install folder, however its path is written (Windows may use a short 8.3 path).</summary>
+    public static bool IsInInstallFolder(string path)
+    {
         var longPath = new StringBuilder(1024);
         var length = NativeMethods.GetLongPathName(path, longPath, (uint)longPath.Capacity);
         var full = Path.GetFullPath(length > 0 && length < longPath.Capacity ? longPath.ToString() : path);
