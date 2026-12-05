@@ -30,9 +30,9 @@ Made with ❤️ by Brayden
   - **Messages**: your own messages, optionally mixed with "Did you know?" facts.
   - **Custom**: design your own screen in a what-you-see-is-what-you-get **designer**. Drag in text, the time, the date,
     pictures and shapes, then pick fonts, colors, sizes and a background. What you see in the designer is exactly what
-    shows on screen.
-- **Made for more than one screen.** The screen saver fills every screen, and you choose where the time shows:
-  on all of them, only the main one, or one particular screen.
+    shows on screen. With more than one screen, design each screen and pick which screen each thing shows on.
+- **Made for more than one screen.** The screen saver fills every screen, and you choose where the time and messages
+  show: on all of them, only the main one, or one particular screen.
 - **Add any screen saver file** (`.scr`) from anywhere on your PC. The classic window only lists ones in the Windows folder.
 - **Fits in on Windows 11.** Fluent design with the Mica background, light and dark mode, and your accent color.
 - **Live preview.** The selected screen saver plays inside the little monitor, just like the classic window.

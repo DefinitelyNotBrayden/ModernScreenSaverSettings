@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using ScreenSaverSettings.Native;
+using ScreenSaverSettings.Services;
 
 namespace ScreenSaverSettings.Screensaver;
 
@@ -66,6 +67,10 @@ internal static class Monitors
 
         return result;
     }
+
+    /// <summary>How a design refers to a screen: "Main" for the main one, otherwise its label ("Left screen").</summary>
+    public static string KeyFor(MonitorInfo? monitor) =>
+        monitor is null || monitor.IsPrimary ? ModernSaverOptions.MainScreen : monitor.Label;
 
     private static (double X, double Y) Center(NativeMethods.RECT r) => ((r.Left + r.Right) / 2.0, (r.Top + r.Bottom) / 2.0);
 }

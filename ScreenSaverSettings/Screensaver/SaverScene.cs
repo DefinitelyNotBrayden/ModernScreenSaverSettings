@@ -28,6 +28,8 @@ public sealed class SaverScene : Viewbox
     private readonly Size _pictureSize;
     private readonly bool _isPreview;
     private readonly bool _showTime;
+    private readonly string _screenKey;
+    private readonly bool _showMessages;
     private readonly Grid _root;
     private readonly Random _random = new();
     private readonly List<DispatcherTimer> _timers = new();
@@ -49,12 +51,17 @@ public sealed class SaverScene : Viewbox
     /// <param name="pictureSize">Size in pixels the scene fills on screen, so photos are loaded no bigger than needed.</param>
     /// <param name="isPreview">Small previews animate at 30 frames a second to go easy on the PC.</param>
     /// <param name="showTime">False on screens chosen not to show the time (with more than one screen).</param>
-    public SaverScene(ModernSaverOptions options, Size pictureSize, bool isPreview, bool showTime = true)
+    /// <param name="screenKey">Which screen this is, for the Custom style's "Show on" ("Main" if not given).</param>
+    /// <param name="showMessages">False on screens chosen not to show the Messages style's messages.</param>
+    public SaverScene(ModernSaverOptions options, Size pictureSize, bool isPreview, bool showTime = true, string? screenKey = null,
+        bool showMessages = true)
     {
+        _showMessages = showMessages;
         _options = options.Clone();
         _pictureSize = pictureSize;
         _isPreview = isPreview;
         _showTime = showTime;
+        _screenKey = screenKey ?? ModernSaverOptions.MainScreen;
 
         Stretch = Stretch.Fill;
         ClipToBounds = true;
@@ -178,7 +185,10 @@ public sealed class SaverScene : Viewbox
 
             case SaverStyle.Messages:
                 AddAurora(dim: 0.3);
-                AddMessages();
+                if (_showMessages)
+                {
+                    AddMessages();
+                }
                 if (_options.ShowClock && _showTime)
                 {
                     AddCornerClock();
@@ -407,8 +417,10 @@ public sealed class SaverScene : Viewbox
         var now = DateTime.Now;
         foreach (var item in design.Items)
         {
-            // Screens chosen not to show the time leave out the clock and date.
-            if (item.ShowsTime && !_showTime)
+            // Each thing says which screen it's on. Older designs don't, and then the clock and date
+            // follow "Show the time on".
+            var shows = item.Screen is null ? !item.ShowsTime || _showTime : item.ShowsOn(_screenKey);
+            if (!shows)
             {
                 continue;
             }
@@ -665,9 +677,9 @@ public sealed class SaverScene : Viewbox
             heading.Visibility = title is null ? Visibility.Collapsed : Visibility.Visible;
             body.Text = text;
 
-            // Each message appears somewhere slightly different, rising gently into place.
-            var y = RandomOffset(H * 0.1);
-            drift.X = RandomOffset(W * 0.08);
+            // Each message rises gently into place, near the middle (a small shift each time so nothing burns in).
+            var y = RandomOffset(H * 0.03);
+            drift.X = RandomOffset(W * 0.015);
             drift.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(y + 30, y, TimeSpan.FromSeconds(1.2)) { EasingFunction = Smooth });
             panel.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromSeconds(1.2)) { EasingFunction = Smooth });
         }

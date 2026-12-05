@@ -96,7 +96,12 @@ internal static class SaverLauncher
         }
 
         var windows = monitors
-            .Select(monitor => new SaverWindow(monitor.Bounds, options, ShowsTimeOn(monitor, monitors, options.TimeScreens)))
+            .Select(monitor => new SaverWindow(
+                monitor.Bounds,
+                options,
+                ShowsTimeOn(monitor, monitors, options.TimeScreens),
+                Monitors.KeyFor(monitor),
+                ShowsTimeOn(monitor, monitors, options.MessageScreens)))
             .ToList();
         var started = DateTime.UtcNow;
         var done = false;

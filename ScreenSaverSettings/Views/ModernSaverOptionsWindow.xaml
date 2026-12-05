@@ -359,6 +359,18 @@
                             <ComboBoxItem Content="1 minute" Tag="60" />
                         </ComboBox>
                     </ui:CardControl>
+
+                    <ui:CardControl x:Name="MessageScreensCard" Margin="0,0,0,4" Icon="{ui:SymbolIcon DesktopArrowRight24}">
+                        <ui:CardControl.Header>
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource CardTitleText}" Text="Show messages on" />
+                                <TextBlock Style="{StaticResource CardDescriptionText}"
+                                           Text="Other screens show just the flowing colors" />
+                            </StackPanel>
+                        </ui:CardControl.Header>
+                        <ComboBox x:Name="MessageScreensCombo" MinWidth="200" AutomationProperties.Name="Show messages on"
+                                  SelectionChanged="Option_Changed" />
+                    </ui:CardControl>
                 </StackPanel>
             </StackPanel>
         </ScrollViewer>

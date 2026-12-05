@@ -87,7 +87,20 @@
                     Background="{DynamicResource CardBackgroundFillColorSecondaryBrush}"
                     BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
                     BorderThickness="1">
-                <Viewbox Margin="20" Stretch="Uniform">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <!-- With more than one screen: which one you're designing -->
+                    <StackPanel x:Name="ScreenPicker" Margin="20,16,20,0" Orientation="Horizontal" Visibility="Collapsed">
+                        <TextBlock Margin="0,0,12,0" VerticalAlignment="Center" FontSize="13"
+                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="Designing" />
+                        <StackPanel x:Name="ScreenButtons" Orientation="Horizontal" />
+                    </StackPanel>
+
+                <Viewbox Grid.Row="1" Margin="20" Stretch="Uniform">
                     <!-- The screen, in the same units the screen saver uses (1080 tall) -->
                     <Grid x:Name="Stage" ClipToBounds="True" Background="Black">
                         <ContentControl x:Name="BackgroundLayer" Focusable="False" IsTabStop="False" IsHitTestVisible="False" />
@@ -103,6 +116,7 @@
                         </Canvas>
                     </Grid>
                 </Viewbox>
+                </Grid>
             </Border>
 
             <ScrollViewer Grid.Column="1" Margin="0,0,0,16" VerticalScrollBarVisibility="Auto">
@@ -150,6 +164,12 @@
 
                     <!-- The selected item -->
                     <StackPanel x:Name="ItemProps" Visibility="Collapsed">
+                        <StackPanel x:Name="ScreenRow">
+                            <TextBlock Style="{StaticResource PropLabel}" Text="Show on" />
+                            <ComboBox x:Name="ScreenCombo" HorizontalAlignment="Stretch" AutomationProperties.Name="Show on"
+                                      SelectionChanged="ScreenCombo_SelectionChanged" />
+                        </StackPanel>
+
                         <StackPanel x:Name="TextRow">
                             <TextBlock Style="{StaticResource PropLabel}" Text="Text" />
                             <ui:TextBox x:Name="ItemTextBox" MinHeight="64" AcceptsReturn="True" TextWrapping="Wrap"

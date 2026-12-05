@@ -39,7 +39,10 @@ public partial class DesignerWindow : FluentWindow
     };
 
     private readonly ModernSaverOptions _baseOptions;
-    private readonly double _w;
+    private readonly List<MonitorInfo> _monitors;
+    private readonly List<DesignScreen> _screens;
+    private DesignScreen _screen;
+    private double _w;
     private readonly Dictionary<DesignItem, FrameworkElement> _elements = new(ReferenceEqualityComparer.Instance);
     private readonly Stack<string> _undo = new();
     private readonly Stack<string> _redo = new();
@@ -64,6 +67,9 @@ public partial class DesignerWindow : FluentWindow
         Resize,
     }
 
+    /// <summary>A screen you can design for. <paramref name="Key"/> is how items refer to it ("Main" or "Left screen").</summary>
+    private sealed record DesignScreen(string Key, string Name, double Aspect);
+
     public DesignerWindow(ModernSaverOptions options)
     {
         InitializeComponent();
@@ -72,16 +78,32 @@ public partial class DesignerWindow : FluentWindow
         _baseOptions = options.Clone();
         _design = options.Design.Clone();
 
-        // The stage has the same shape as the main screen.
-        var aspect = SystemParameters.PrimaryScreenWidth / Math.Max(1, SystemParameters.PrimaryScreenHeight);
-        _w = Math.Round(H * Math.Clamp(aspect, 1.0, 3.6));
-        Stage.Width = _w;
-        Stage.Height = H;
+        // The screens you can design: every connected one, plus any the design still uses that isn't connected now.
+        _monitors = Monitors.GetAll();
+        _screens = _monitors
+            .Select(m => new DesignScreen(Monitors.KeyFor(m), m.Label,
+                (double)(m.Bounds.Right - m.Bounds.Left) / Math.Max(1, m.Bounds.Bottom - m.Bounds.Top)))
+            .ToList();
+        if (_screens.Count == 0)
+        {
+            _screens.Add(new DesignScreen(ModernSaverOptions.MainScreen, "Main screen",
+                SystemParameters.PrimaryScreenWidth / Math.Max(1, SystemParameters.PrimaryScreenHeight)));
+        }
 
-        VerticalGuide.X1 = VerticalGuide.X2 = _w / 2;
-        VerticalGuide.Y2 = H;
-        HorizontalGuide.Y1 = HorizontalGuide.Y2 = H / 2;
-        HorizontalGuide.X2 = _w;
+        AssignScreens();
+        foreach (var key in _design.Items.Select(i => i.Screen).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            if (!string.Equals(key, ModernSaverOptions.AllScreens, StringComparison.OrdinalIgnoreCase)
+                && !_screens.Any(s => string.Equals(s.Key, key, StringComparison.OrdinalIgnoreCase)))
+            {
+                _screens.Add(new DesignScreen(key, $"{key} (not connected)", 16.0 / 9));
+            }
+        }
+
+        _screen = _screens[0];
+        BuildScreenButtons();
+        SetStageShape();
+
         foreach (var shape in new System.Windows.Shapes.Shape[] { VerticalGuide, HorizontalGuide, SelectionBox })
         {
             shape.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "AccentFillColorDefaultBrush");
@@ -134,6 +156,115 @@ public partial class DesignerWindow : FluentWindow
 
     public SaverDesign Design => _design;
 
+    // ----- Screens -----
+
+    /// <summary>
+    /// Designs made before screens could be picked: everything shows on all screens, except the clock and date,
+    /// which go where "Show the time on" put them.
+    /// </summary>
+    private void AssignScreens()
+    {
+        var timeKey = string.Equals(_baseOptions.TimeScreens, ModernSaverOptions.AllScreens, StringComparison.OrdinalIgnoreCase)
+            ? ModernSaverOptions.AllScreens
+            : Monitors.KeyFor(_monitors.FirstOrDefault(m =>
+                string.Equals(m.DeviceName, _baseOptions.TimeScreens, StringComparison.OrdinalIgnoreCase)));
+        foreach (var item in _design.Items.Where(i => i.Screen is null))
+        {
+            item.Screen = item.ShowsTime ? timeKey : ModernSaverOptions.AllScreens;
+        }
+    }
+
+    private void BuildScreenButtons()
+    {
+        ScreenPicker.Visibility = _screens.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+        foreach (var screen in _screens)
+        {
+            var content = new StackPanel { Orientation = Orientation.Horizontal };
+            content.Children.Add(new SymbolIcon { Symbol = SymbolRegular.Desktop24, FontSize = 16, Margin = new Thickness(0, 0, 8, 0) });
+            content.Children.Add(new TextBlock { Text = screen.Name, VerticalAlignment = VerticalAlignment.Center });
+            var button = new RadioButton
+            {
+                GroupName = "Screen",
+                Style = (Style)FindResource(typeof(System.Windows.Controls.Primitives.ToggleButton)),
+                Content = content,
+                Tag = screen,
+                Height = 34,
+                Padding = new Thickness(12, 0, 14, 0),
+                Margin = new Thickness(0, 0, 6, 0),
+                IsChecked = ReferenceEquals(screen, _screen),
+            };
+            AutomationPropertiesHelper(button, "Design the " + screen.Name);
+            button.Checked += (_, _) => ShowScreen(screen);
+            ScreenButtons.Children.Add(button);
+        }
+    }
+
+    /// <summary>Switches the stage to another screen: its shape, and the things that show on it.</summary>
+    private void ShowScreen(DesignScreen screen)
+    {
+        if (ReferenceEquals(screen, _screen))
+        {
+            return;
+        }
+
+        EndDrag();
+        _screen = screen;
+        foreach (var button in ScreenButtons.Children.OfType<RadioButton>())
+        {
+            button.IsChecked = ReferenceEquals(button.Tag, screen);
+        }
+
+        SetStageShape();
+        RenderBackground();
+        RenderItems();
+        Select(_selected is not null && _selected.ShowsOn(screen.Key) ? _selected : null);
+    }
+
+    private void SetStageShape()
+    {
+        _w = Math.Round(H * Math.Clamp(_screen.Aspect, 0.3, 3.6));
+        Stage.Width = _w;
+        Stage.Height = H;
+        VerticalGuide.X1 = VerticalGuide.X2 = _w / 2;
+        VerticalGuide.Y2 = H;
+        HorizontalGuide.Y1 = HorizontalGuide.Y2 = H / 2;
+        HorizontalGuide.X2 = _w;
+    }
+
+    private void ScreenCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loading || _selected is not { } item || ScreenCombo.SelectedItem is not ComboBoxItem { Tag: string key })
+        {
+            return;
+        }
+
+        ChangeItem("screen", i => i.Screen = key);
+
+        // It's no longer on the screen being designed: follow it to where it went.
+        if (!item.ShowsOn(_screen.Key)
+            && _screens.FirstOrDefault(s => string.Equals(s.Key, key, StringComparison.OrdinalIgnoreCase)) is { } target)
+        {
+            ShowScreen(target);
+            Select(item);
+            FooterText.Text = $"Moved to the {char.ToLower(target.Name[0])}{target.Name[1..]}. You're now designing that screen.";
+        }
+    }
+
+    private void ShowScreenChoices(DesignItem item)
+    {
+        ScreenRow.Visibility = _screens.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+        ScreenCombo.Items.Clear();
+        ScreenCombo.Items.Add(new ComboBoxItem { Content = "All screens", Tag = ModernSaverOptions.AllScreens });
+        foreach (var screen in _screens)
+        {
+            ScreenCombo.Items.Add(new ComboBoxItem { Content = screen.Name + " only", Tag = screen.Key });
+        }
+
+        ScreenCombo.SelectedItem = ScreenCombo.Items.OfType<ComboBoxItem>()
+            .FirstOrDefault(c => string.Equals((string)c.Tag, item.Screen, StringComparison.OrdinalIgnoreCase))
+            ?? ScreenCombo.Items[0];
+    }
+
     // ----- Drawing -----
 
     /// <summary>The real screen saver background (the same code that runs full screen), without the items.</summary>
@@ -143,14 +274,14 @@ public partial class DesignerWindow : FluentWindow
         options.Style = SaverStyle.Custom;
         options.Design = _design.Clone();
         options.Design.Items.Clear();
-        BackgroundLayer.Content = new SaverScene(options, new Size(1600, 900), isPreview: true);
+        BackgroundLayer.Content = new SaverScene(options, new Size(1600, 900), isPreview: true, screenKey: _screen.Key);
     }
 
     private void RenderItems()
     {
         ItemsLayer.Children.Clear();
         _elements.Clear();
-        foreach (var item in _design.Items)
+        foreach (var item in _design.Items.Where(i => i.ShowsOn(_screen.Key)))
         {
             var element = CreateEditable(item);
             ItemsLayer.Children.Add(element);
@@ -421,6 +552,9 @@ public partial class DesignerWindow : FluentWindow
             item.Y += 0.03;
         }
 
+        // New things go on the screen being designed (on every screen if there's only one).
+        item.Screen ??= _screens.Count > 1 ? _screen.Key : ModernSaverOptions.AllScreens;
+
         PushUndo(_design.ToJson());
         _design.Items.Add(item);
         RenderItems();
@@ -556,6 +690,7 @@ public partial class DesignerWindow : FluentWindow
     {
         PushUndo(_design.ToJson());
         _design = SaverDesign.CreateStarter();
+        AssignScreens();
         RenderBackground();
         RenderItems();
         Select(null);
@@ -616,7 +751,8 @@ public partial class DesignerWindow : FluentWindow
         _lastChangeKey = null;
         RenderBackground();
         RenderItems();
-        Select(selectedIndex >= 0 && selectedIndex < _design.Items.Count ? _design.Items[selectedIndex] : null);
+        var selected = selectedIndex >= 0 && selectedIndex < _design.Items.Count ? _design.Items[selectedIndex] : null;
+        Select(selected is not null && selected.ShowsOn(_screen.Key) ? selected : null);
     }
 
     private void UpdateToolbar()
@@ -703,7 +839,8 @@ public partial class DesignerWindow : FluentWindow
         if (item is null)
         {
             PropertiesTitle.Text = "Background";
-            PropertiesHint.Text = "Click something on the screen to change it, or add something new from the toolbar.";
+            PropertiesHint.Text = "Click something on the screen to change it, or add something new from the toolbar."
+                + (_screens.Count > 1 ? " The background is the same on every screen." : string.Empty);
             BackgroundCombo.SelectedIndex = (int)_design.Background;
             foreach (var swatch in ThemeSwatches.Children.OfType<RadioButton>())
             {
@@ -735,6 +872,7 @@ public partial class DesignerWindow : FluentWindow
                 _ => "Double-click text on the screen to edit it here.",
             };
 
+            ShowScreenChoices(item);
             TextRow.Visibility = item.Kind == DesignItemKind.Text ? Visibility.Visible : Visibility.Collapsed;
             FontRows.Visibility = item.IsText ? Visibility.Visible : Visibility.Collapsed;
             ColorRow.Visibility = item.Kind == DesignItemKind.Picture ? Visibility.Collapsed : Visibility.Visible;

@@ -43,6 +43,9 @@ public sealed class ModernSaverOptions
     /// </summary>
     public string TimeScreens { get; set; } = AllScreens;
 
+    /// <summary>Messages style, with more than one screen: where the messages appear (same values as <see cref="TimeScreens"/>).</summary>
+    public string MessageScreens { get; set; } = AllScreens;
+
     /// <summary>Clock style: a soft, blurred copy of your wallpaper behind the clock (otherwise the colors).</summary>
     public bool ClockUsesWallpaper { get; set; } = true;
 
@@ -93,6 +96,7 @@ public sealed class ModernSaverOptions
         o.ShowClock = ReadInt(key, "ShowClock", 1) != 0;
         o.ClockUsesWallpaper = ReadInt(key, "ClockUsesWallpaper", 1) != 0;
         o.TimeScreens = key.GetValue("TimeScreens") is string screens && screens.Length > 0 ? screens : AllScreens;
+        o.MessageScreens = key.GetValue("MessageScreens") is string messageScreens && messageScreens.Length > 0 ? messageScreens : AllScreens;
         o.PhotoFolder = key.GetValue("PhotoFolder") as string;
         o.SlideSeconds = Math.Clamp(ReadInt(key, "SlideSeconds", o.SlideSeconds), 3, 120);
         o.Shuffle = ReadInt(key, "Shuffle", 1) != 0;
@@ -113,6 +117,7 @@ public sealed class ModernSaverOptions
         key.SetValue("ShowClock", ShowClock ? 1 : 0, RegistryValueKind.DWord);
         key.SetValue("ClockUsesWallpaper", ClockUsesWallpaper ? 1 : 0, RegistryValueKind.DWord);
         key.SetValue("TimeScreens", string.IsNullOrWhiteSpace(TimeScreens) ? AllScreens : TimeScreens, RegistryValueKind.String);
+        key.SetValue("MessageScreens", string.IsNullOrWhiteSpace(MessageScreens) ? AllScreens : MessageScreens, RegistryValueKind.String);
         if (string.IsNullOrWhiteSpace(PhotoFolder))
         {
             key.DeleteValue("PhotoFolder", throwOnMissingValue: false);

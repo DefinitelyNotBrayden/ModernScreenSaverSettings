@@ -102,7 +102,8 @@ public partial class ModernSaverOptionsWindow : FluentWindow
         MessagesBox.Text = string.Join(Environment.NewLine, _options.Messages);
         SelectSeconds(SlideSecondsCombo, _options.SlideSeconds);
         SelectSeconds(MessageSecondsCombo, _options.MessageSeconds);
-        ShowTimeScreens();
+        ShowScreenChoices(TimeScreensCombo, _options.TimeScreens);
+        ShowScreenChoices(MessageScreensCombo, _options.MessageScreens);
         ShowFolder();
 
         _loading = false;
@@ -125,6 +126,11 @@ public partial class ModernSaverOptionsWindow : FluentWindow
         {
             _options.TimeScreens = screens;
         }
+
+        if (MessageScreensCombo.SelectedItem is ComboBoxItem { Tag: string messageScreens })
+        {
+            _options.MessageScreens = messageScreens;
+        }
         _options.Messages = MessagesBox.Text
             .Split('\n')
             .Select(line => line.Trim())
@@ -146,10 +152,12 @@ public partial class ModernSaverOptionsWindow : FluentWindow
         var showsTime = style switch
         {
             SaverStyle.Clock => true,
-            SaverStyle.Custom => _options.Design.Items.Any(i => i.ShowsTime),
+            // Each thing in a custom design picks its own screen in the designer.
+            SaverStyle.Custom => false,
             _ => ShowClockToggle.IsChecked == true,
         };
         TimeScreensCard.Visibility = _monitors.Count > 1 && showsTime ? Visibility.Visible : Visibility.Collapsed;
+        MessageScreensCard.Visibility = _monitors.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
 
         // Photos fill the screen, and the clock may sit on your wallpaper, so the colors don't always show.
         var colorsShow = style is SaverStyle.Aurora or SaverStyle.Messages
@@ -227,26 +235,27 @@ public partial class ModernSaverOptionsWindow : FluentWindow
     // ----- Screens -----
 
     /// <summary>"All screens", "Main screen only", then one entry per other screen ("Left screen only").</summary>
-    private void ShowTimeScreens()
+    /// <summary>Fills a "Show ... on" list: all screens, the main one, or one other screen.</summary>
+    private void ShowScreenChoices(ComboBox combo, string saved)
     {
-        TimeScreensCombo.Items.Clear();
-        TimeScreensCombo.Items.Add(new ComboBoxItem { Content = "All screens", Tag = ModernSaverOptions.AllScreens });
-        TimeScreensCombo.Items.Add(new ComboBoxItem { Content = "Main screen only", Tag = ModernSaverOptions.MainScreen });
+        combo.Items.Clear();
+        combo.Items.Add(new ComboBoxItem { Content = "All screens", Tag = ModernSaverOptions.AllScreens });
+        combo.Items.Add(new ComboBoxItem { Content = "Main screen only", Tag = ModernSaverOptions.MainScreen });
         foreach (var monitor in _monitors.Where(m => !m.IsPrimary))
         {
-            TimeScreensCombo.Items.Add(new ComboBoxItem { Content = $"{monitor.Label} only", Tag = monitor.DeviceName });
+            combo.Items.Add(new ComboBoxItem { Content = $"{monitor.Label} only", Tag = monitor.DeviceName });
         }
 
-        var items = TimeScreensCombo.Items.OfType<ComboBoxItem>().ToList();
-        var current = items.FirstOrDefault(i => string.Equals((string)i.Tag, _options.TimeScreens, StringComparison.OrdinalIgnoreCase));
+        var current = combo.Items.OfType<ComboBoxItem>()
+            .FirstOrDefault(i => string.Equals((string)i.Tag, saved, StringComparison.OrdinalIgnoreCase));
         if (current is null)
         {
             // A screen that's unplugged right now: keep the choice rather than quietly changing it.
-            current = new ComboBoxItem { Content = "A screen that isn't connected", Tag = _options.TimeScreens };
-            TimeScreensCombo.Items.Add(current);
+            current = new ComboBoxItem { Content = "A screen that isn't connected", Tag = saved };
+            combo.Items.Add(current);
         }
 
-        TimeScreensCombo.SelectedItem = current;
+        combo.SelectedItem = current;
     }
 
     // ----- Photos folder -----

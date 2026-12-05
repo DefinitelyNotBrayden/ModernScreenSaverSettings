@@ -68,6 +68,19 @@ public sealed class DesignItem
 
     public string? PicturePath { get; set; }
 
+    /// <summary>
+    /// Which screen it shows on: "All", "Main", or another screen's label such as "Left screen".
+    /// Null in designs made before screens could be picked: then it shows everywhere,
+    /// except the clock and date, which follow "Show the time on".
+    /// </summary>
+    public string? Screen { get; set; }
+
+    /// <summary>True if it shows on the screen with this key ("Main" or a label like "Left screen").</summary>
+    public bool ShowsOn(string screenKey) =>
+        Screen is null
+        || string.Equals(Screen, ModernSaverOptions.AllScreens, StringComparison.OrdinalIgnoreCase)
+        || string.Equals(Screen, screenKey, StringComparison.OrdinalIgnoreCase);
+
     [JsonIgnore]
     public bool IsText => Kind is DesignItemKind.Text or DesignItemKind.Clock or DesignItemKind.Date;
 
